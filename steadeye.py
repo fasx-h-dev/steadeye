@@ -44,6 +44,8 @@ import cv2  # noqa: E402
 from PIL import Image, ImageTk  # noqa: E402
 
 from eyecam import Pipeline  # noqa: E402
+import settings  # noqa: E402
+from i18n import rtl, set_lang, t as tr  # noqa: E402
 
 MOD = 0x0002 | 0x0001 | 0x4000  # ctrl+alt, no auto-repeat
 
@@ -129,8 +131,8 @@ class NotesWindow:
 
 class CaptureDialog:
     """Guided eye-picture capture. Nothing is captured until the user presses Start.
-    Instructions -> 3-2-1 beeps with a red dot in the screen centre -> ~4 s capture -> preview ->
-    Keep / Retake / Cancel. Cancel restores the previous picture."""
+    Instructions -> 3 pictures (straight, left, right) with 3-2-1 beeps and a red dot in the screen centre
+    -> preview -> Keep / Retake / Cancel. Cancel restores the previous pictures."""
 
     def __init__(self, root, p, notes, on_close):
         self.root, self.p, self.notes, self.on_close = root, p, notes, on_close
@@ -144,7 +146,7 @@ class CaptureDialog:
             notes.toggle()
         self.dot = None
         self.w = tk.Toplevel(root)
-        self.w.title("Steadeye - eye picture")
+        self.w.title("Steadeye")
         self.w.attributes("-topmost", True)
         self.w.configure(bg=CARD)
         self.w.protocol("WM_DELETE_WINDOW", self.cancel)
@@ -165,7 +167,7 @@ class CaptureDialog:
         for b in self.bar.winfo_children():
             b.destroy()
         for text, cmd, color in spec:
-            flat_button(self.bar, text, cmd, color, size=12, width=12).pack(side="left", padx=6)
+            flat_button(self.bar, text, cmd, color, size=12, width=12).pack(side="right" if rtl() else "left", padx=6)
 
     @staticmethod
     def _beep(freq, ms):
@@ -176,9 +178,7 @@ class CaptureDialog:
             pass
 
     # 3 quick pictures at different head angles, always looking at the dot (append=False starts a new set)
-    STEPS = [("Face the screen normally.", False),
-             ("Turn your head a little to the LEFT.\nKeep your eyes on the red dot.", True),
-             ("Turn your head a little to the RIGHT.\nKeep your eyes on the red dot.", True)]
+    STEPS = [("step0", False), ("step1", True), ("step2", True)]
 
     def _check_turns(self):
         """Left/right pictures must be turned a little, about equally, in opposite directions.
@@ -188,27 +188,23 @@ class CaptureDialog:
             return None
         dl, dr = sl - s0, sr - s0
         if dl * dr >= 0:
-            return "Both side pictures were turned the same way. Turn LEFT for the first one, RIGHT for the second."
+            return tr("turn_same")
         small, big = sorted((abs(dl), abs(dr)))
         if small < 0.03:
-            return "One turn was too small. Turn your head a little more (about the same both ways)."
+            return tr("turn_small")
         if big > 0.22:
-            return "One turn was too far. Turn just a little, about the same amount both ways."
+            return tr("turn_big")
         if big / small > 2.2:
-            return "You turned much more one way than the other. Try to turn about the same amount both ways."
+            return tr("turn_uneven")
         return None
 
     def intro(self):
         self.img.config(image="")
         self.step = 0
         self.shapes = {}
-        self.big.config(text="Take your eye pictures")
-        self.small.config(text="Sit the way you will sit in the call.\n"
-                               "You will take 3 quick pictures: head straight, a little left, a little right.\n"
-                               "Each time, look at the red dot on the high beep for 4 seconds.\n"
-                               "The dot sits where the other person's face will be.\n\n"
-                               "Nothing is recorded before you press Start. Nothing leaves this computer.")
-        self._buttons(("Start", lambda: self.countdown(3), GREEN), ("Cancel", self.cancel, GREY))
+        self.big.config(text=tr("cap_title"))
+        self.small.config(text=tr("cap_intro"))
+        self._buttons((tr("b_start"), lambda: self.countdown(3), GREEN), (tr("b_cancel"), self.cancel, GREY))
 
     def _show_dot(self):
         if self.dot is not None:
@@ -233,15 +229,15 @@ class CaptureDialog:
     def countdown(self, n):
         self._buttons()
         self._show_dot()
-        text, append = self.STEPS[self.step]
+        key, append = self.STEPS[self.step]
         if n > 0:
-            self.big.config(text="Picture %d of %d:  %d" % (self.step + 1, len(self.STEPS), n))
-            self.small.config(text=text)
+            self.big.config(text=tr("count") % (self.step + 1, len(self.STEPS), n))
+            self.small.config(text=tr(key))
             self._beep(880, 120)
             self.w.after(880, self.countdown, n - 1)
             return
-        self.big.config(text="Look at the red dot now")
-        self.small.config(text=text.split("\n")[0] + "  Hold still...")
+        self.big.config(text=tr("look_now"))
+        self.small.config(text=tr(key).split("\n")[0] + "  " + tr("hold"))
         self._beep(1400, 250)
         self.p.start_calibration(append=append)
         self.w.after(200, self.wait)
@@ -249,7 +245,7 @@ class CaptureDialog:
     def wait(self):
         if self.p.calib_until:
             left = max(0.0, self.p.calib_until - time.time())
-            self.small.config(text="hold still... %.0f" % left)
+            self.small.config(text="%s %.0f" % (tr("hold"), left))
             self.w.after(150, self.wait)
             return
         self._hide_dot()
@@ -257,9 +253,9 @@ class CaptureDialog:
         self._beep(990, 150)
         ok = bool(self.p.calib_result) and self.p.filter.tmpl[0] is not None and os.path.exists(self.tp)
         if not ok:
-            self.big.config(text="That didn't work")
-            self.small.config(text="Face the camera, keep your eyes open, and make sure the room is not dark.")
-            self._buttons(("Try again", self.intro, BLUE), ("Cancel", self.cancel, GREY))
+            self.big.config(text=tr("fail_title"))
+            self.small.config(text=tr("fail_text"))
+            self._buttons((tr("b_again"), self.intro, BLUE), (tr("b_cancel"), self.cancel, GREY))
             return
         self.shapes[self.step] = getattr(self.p, "last_capture_wr", None)
         if self.step == 2:                                  # both side pictures done: were the turns even?
@@ -267,31 +263,31 @@ class CaptureDialog:
             if problem:
                 self.p.filter.bank = self.p.filter.bank[:1]     # keep the straight picture, redo the sides
                 self.p.filter._save_bank(self.tp)
-                self.big.config(text="Let's redo the side pictures")
+                self.big.config(text=tr("redo_title"))
                 self.small.config(text=problem)
                 self.step = 1
-                self._buttons(("Redo sides", lambda: self.countdown(3), BLUE), ("Cancel", self.cancel, GREY))
+                self._buttons((tr("b_redo"), lambda: self.countdown(3), BLUE), (tr("b_cancel"), self.cancel, GREY))
                 return
         self.step += 1
         if self.step < len(self.STEPS):                     # next head angle
-            self.big.config(text="Good. Next picture...")
-            self.small.config(text=self.STEPS[self.step][0])
+            self.big.config(text=tr("next"))
+            self.small.config(text=tr(self.STEPS[self.step][0]))
             self.w.after(1500, self.countdown, 3)
             return
         bank = self.p.filter.bank
         rows = []
         for b in bank:                                      # one row per head angle: left eye | right eye
-            t = [cv2.resize(np.clip(x, 0, 255).astype(np.uint8), (192, 96), interpolation=cv2.INTER_CUBIC)
-                 for x in b["tmpl"]]
-            rows.append(np.hstack([t[0], np.full((96, 8, 3), 31, np.uint8), t[1]]))
+            pair = [cv2.resize(np.clip(x, 0, 255).astype(np.uint8), (192, 96), interpolation=cv2.INTER_CUBIC)
+                    for x in b["tmpl"]]
+            rows.append(np.hstack([pair[0], np.full((96, 8, 3), 31, np.uint8), pair[1]]))
         sheet = np.vstack([np.vstack([r, np.full((6, r.shape[1], 3), 31, np.uint8)]) for r in rows])
         ph = ImageTk.PhotoImage(Image.fromarray(cv2.cvtColor(sheet, cv2.COLOR_BGR2RGB)))
         self.img.config(image=ph)
         self.img.image = ph
-        self.big.config(text="Got all %d" % len(bank))
-        self.small.config(text="Eyes open in every row (straight, left, right)? Press Keep.\n"
-                               "Blinked or glare on glasses? Press Retake.")
-        self._buttons(("Keep", self.keep, GREEN), ("Retake", self.intro, BLUE), ("Cancel", self.cancel, GREY))
+        self.big.config(text=tr("done_title") % len(bank))
+        self.small.config(text=tr("done_text"))
+        self._buttons((tr("b_keep"), self.keep, GREEN), (tr("b_retake"), self.intro, BLUE),
+                      (tr("b_cancel"), self.cancel, GREY))
 
     def _close(self):
         self._hide_dot()
@@ -319,34 +315,95 @@ class CaptureDialog:
         self._close()
 
 
-ABOUT = (f"{app_info.NAME} {app_info.VERSION}\n"
-         f"Copyright (C) 2026 {app_info.AUTHOR}\n\n"
-         "An eye-contact helper for video calls: for people with social anxiety, ADHD or nerves,\n"
-         "for presenters, teachers and creators.\n\n"
-         "You are responsible for following the rules of any meeting, exam, interview or platform\n"
-         "you use it in. Do not use Steadeye to deceive people or for anything illegal.\n\n"
-         "Free software: you may share and change it under the GNU GPL, version 2 or later.\n"
-         "It comes with ABSOLUTELY NO WARRANTY. See the LICENSE file.\n\n"
-         "Your eye picture and settings stay on this computer:\n" + app_info.DATA_DIR)
+class DemoRecorder:
+    """Records a short side-by-side video (real camera | what others see) for demos, only when the user
+    presses the button. Saved to the user's Videos\\Steadeye folder; nothing is uploaded."""
+    SECONDS, FPS = 10, 20
+
+    def __init__(self):
+        self.writer, self.until, self.path = None, 0.0, ""
+
+    def start(self):
+        folder = os.path.join(os.path.expanduser("~"), "Videos", "Steadeye")
+        os.makedirs(folder, exist_ok=True)
+        self.path = os.path.join(folder, "steadeye_demo_%s.mp4" % time.strftime("%Y%m%d_%H%M%S"))
+        self.writer = cv2.VideoWriter(self.path, cv2.VideoWriter_fourcc(*"mp4v"), self.FPS, (1280, 360))
+        self.until = time.time() + self.SECONDS
+
+    def add(self, raw, out):
+        if self.writer is None:
+            return False
+        if time.time() >= self.until or raw is None or out is None:
+            if time.time() >= self.until:
+                self.writer.release()
+                self.writer = None
+                return True                     # finished
+            return False
+        a = cv2.resize(raw, (640, 360))
+        b = cv2.resize(out, (640, 360))
+        cv2.putText(a, "OFF (real camera)", (12, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2, cv2.LINE_AA)
+        cv2.putText(b, "ON (Steadeye)", (12, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2, cv2.LINE_AA)
+        self.writer.write(np.hstack([a, b]))
+        return False
+
+    def left(self):
+        return max(0, int(self.until - time.time() + 0.99)) if self.writer is not None else 0
+
+
+def single_instance():
+    """Only one Steadeye may run (two would fight over the camera). Returns False if one is already running."""
+    k = ctypes.windll.kernel32
+    k.CreateMutexW.restype = wt.HANDLE
+    single_instance.handle = k.CreateMutexW(None, False, "Local\\Steadeye-single-instance")
+    return k.GetLastError() != 183                      # 183 = ERROR_ALREADY_EXISTS
+
+
+def restart_self():
+    """Start a fresh copy of Steadeye (used after a camera thread dies). Skipped when run_steadeye.bat is
+    already restarting us (it sets STEADEYE_GUARD=1), so there are never two copies."""
+    if os.environ.get("STEADEYE_GUARD") == "1":
+        return
+    import subprocess
+    args = [sys.executable] if getattr(sys, "frozen", False) else [sys.executable, os.path.abspath(__file__)]
+    try:
+        subprocess.Popen(args, close_fds=True, creationflags=0x00000008 | 0x00000200)   # detached, new group
+    except Exception:
+        pass
 
 
 def main():
+    cfg = settings.load()
+    set_lang(cfg["language"])
+
+    if not single_instance():
+        r = tk.Tk(); r.withdraw()
+        from tkinter import messagebox
+        messagebox.showinfo(app_info.NAME, tr("already_running"))
+        return
+
     p = Pipeline()
     p.enabled = False                                   # SAFE DEFAULT: plain camera
     p.filter.P["mode"] = "template"
-    p.filter.update_params(intensity=1.0)
+    p.filter.update_params(intensity=max(0.01, cfg["strength"] / 100))
     p.start()
     events, hk = [], {"ok": False}
     threading.Thread(target=hotkey_thread, args=(events, hk), daemon=True).start()
+    rec = DemoRecorder()
 
     root = tk.Tk()
     root.title(app_info.NAME)
+    try:                                                # app icon (title bar + taskbar)
+        base = getattr(sys, "_MEIPASS", HERE)
+        root.iconbitmap(default=os.path.join(base, "assets", "steadeye.ico"))
+    except Exception:
+        pass
     root.attributes("-topmost", True)
     root.configure(bg=BG)
     root.resizable(False, False)
     dlg = {"w": None}
+    ui = {}                                             # widgets whose text depends on the language
 
-    # ---- header
+    # ---- header: name, language switch, status dot
     head = tk.Frame(root, bg=BG)
     head.pack(fill="x", padx=16, pady=(14, 4))
     tk.Label(head, text=app_info.NAME, font=(FONT, 16, "bold"), fg=FG, bg=BG).pack(side="left")
@@ -354,22 +411,42 @@ def main():
     dot.pack(side="right", pady=6)
     dot_id = dot.create_oval(1, 1, 11, 11, fill=GREY, outline="")
 
+    def switch_language():
+        cfg["language"] = "ar" if cfg["language"] == "en" else "en"
+        set_lang(cfg["language"])
+        settings.save(cfg)
+        relabel()
+
+    ui["lang"] = tk.Button(head, relief="flat", bd=0, fg=MUTED, bg=BG, activebackground=BG, activeforeground=FG,
+                           cursor="hand2", font=(FONT, 9), command=switch_language)
+    ui["lang"].pack(side="right", padx=8)
+
     # ---- next step hint
     hint = tk.Label(root, font=(FONT, 11, "bold"), bg=BG, wraplength=320, justify="center")
     hint.pack(padx=16, pady=(2, 8))
 
     # ---- big ON/OFF
-    btn = tk.Button(root, text="OFF", font=(FONT, 34, "bold"), width=7, fg="white", relief="flat", bd=0,
-                    cursor="hand2")
+    btn = tk.Button(root, font=(FONT, 30, "bold"), width=7, fg="white", relief="flat", bd=0, cursor="hand2")
     btn.pack(padx=16)
     status = tk.Label(root, font=(FONT, 10), fg=MUTED, bg=BG)
     status.pack(pady=(4, 8))
 
-    # ---- preview card
+    # ---- preview card (+ compare view: real camera | what others see)
     card = tk.Frame(root, bg=CARD)
     card.pack(padx=16, fill="x")
     prev = tk.Label(card, bg="black")
-    prev.pack(padx=8, pady=8)
+    prev.pack(padx=8, pady=(8, 2))
+    cmp_lbl = tk.Label(card, font=(FONT, 8), fg=MUTED, bg=CARD)
+    cmp_lbl.pack(pady=(0, 2))
+
+    def toggle_compare():
+        cfg["compare"] = not cfg["compare"]
+        settings.save(cfg)
+        relabel()
+
+    ui["compare"] = tk.Button(card, relief="flat", bd=0, fg=FG, bg=CARD, activebackground=CARD, activeforeground=FG,
+                              cursor="hand2", font=(FONT, 9, "bold"), command=toggle_compare)
+    ui["compare"].pack(pady=(0, 6))
 
     def open_capture():
         if dlg["w"] is None:
@@ -377,24 +454,37 @@ def main():
             paint()
             dlg["w"] = CaptureDialog(root, p, notes, on_close=lambda: dlg.update(w=None))
 
-    eye_btn = flat_button(root, "Take eye picture", open_capture, BLUE, size=11)
+    eye_btn = flat_button(root, "", open_capture, BLUE, size=11)
     eye_btn.pack(pady=(10, 4))
-    tk.Label(root, text="Ctrl+Alt+G on/off   ·   Ctrl+Alt+X off now", font=(FONT, 9), fg=MUTED,
-             bg=BG).pack(pady=(4, 2))
+    ui["hotkeys"] = tk.Label(root, font=(FONT, 9), fg=MUTED, bg=BG)
+    ui["hotkeys"].pack(pady=(4, 2))
 
     # ---- advanced (hidden)
     adv = tk.Frame(root, bg=BG)
     info = tk.Label(adv, font=("Consolas", 9), fg=MUTED, bg=BG, justify="left", anchor="w", width=46)
     info.pack(padx=16, pady=4)
-    sl = tk.Scale(adv, from_=0, to=100, orient="horizontal", label="Lock strength (100 = eyes stay centred)",
-                  bg=BG, fg=FG, troughcolor=CARD, highlightthickness=0, length=300, font=(FONT, 9),
-                  command=lambda v: p.filter.update_params(intensity=max(0.01, float(v) / 100)))
-    sl.set(100)
+
+    def on_strength(v):
+        p.filter.update_params(intensity=max(0.01, float(v) / 100))
+        cfg["strength"] = int(float(v))
+        settings.save(cfg)
+
+    sl = tk.Scale(adv, from_=0, to=100, orient="horizontal", bg=BG, fg=FG, troughcolor=CARD, highlightthickness=0,
+                  length=300, font=(FONT, 9), command=on_strength)
+    sl.set(cfg["strength"])
     sl.pack(padx=16)
-    tk.Label(adv, text="Notes box: Ctrl+Alt+N show/hide, J next, K back", font=(FONT, 9), fg=MUTED,
-             bg=BG).pack(pady=2)
-    flat_button(adv, "Open my data folder", lambda: os.startfile(app_info.DATA_DIR), CARD, fg=FG, size=9,
-                bold=False).pack(pady=4)
+    ui["strength"] = sl
+    ui["notes_keys"] = tk.Label(adv, font=(FONT, 9), fg=MUTED, bg=BG)
+    ui["notes_keys"].pack(pady=2)
+
+    def start_record():
+        if rec.writer is None:
+            rec.start()
+
+    ui["record"] = flat_button(adv, "", start_record, CARD, fg=FG, size=9, bold=False)
+    ui["record"].pack(pady=2)
+    ui["data_folder"] = flat_button(adv, "", lambda: os.startfile(app_info.DATA_DIR), CARD, fg=FG, size=9, bold=False)
+    ui["data_folder"].pack(pady=(2, 4))
 
     links = tk.Frame(root, bg=BG)
     links.pack(pady=(2, 4))
@@ -402,32 +492,55 @@ def main():
     def toggle_adv():
         if adv.winfo_ismapped():
             adv.pack_forget()
-            adv_btn.config(text="Advanced ▸")
         else:
             adv.pack(before=links)
-            adv_btn.config(text="Advanced ▾")
+        relabel()
 
     def show_about():
         a = tk.Toplevel(root)
-        a.title("About Steadeye")
+        a.title(tr("about_title"))
         a.configure(bg=CARD)
         a.attributes("-topmost", True)
-        tk.Label(a, text=ABOUT, font=(FONT, 10), fg=FG, bg=CARD, justify="left").pack(padx=20, pady=(16, 8))
-        flat_button(a, "OK", a.destroy, BLUE, size=10).pack(pady=(0, 16))
+        body = (f"{app_info.NAME} {app_info.VERSION}\nCopyright (C) 2026 {app_info.AUTHOR}\n\n" + tr("about_body") +
+                "\n\nFree software: you may share and change it under the GNU GPL, version 2 or later.\n"
+                "It comes with ABSOLUTELY NO WARRANTY. See the LICENSE file.\n\n" + app_info.DATA_DIR)
+        tk.Label(a, text=body, font=(FONT, 10), fg=FG, bg=CARD, justify="right" if rtl() else "left").pack(padx=20, pady=(16, 8))
+        flat_button(a, tr("b_ok"), a.destroy, BLUE, size=10).pack(pady=(0, 16))
 
-    adv_btn = tk.Button(links, text="Advanced ▸", relief="flat", bd=0, fg=MUTED, bg=BG, activebackground=BG,
-                        activeforeground=FG, cursor="hand2", font=(FONT, 9), command=toggle_adv)
-    adv_btn.pack(side="left", padx=8)
-    tk.Button(links, text="About", relief="flat", bd=0, fg=MUTED, bg=BG, activebackground=BG, activeforeground=FG,
-              cursor="hand2", font=(FONT, 9), command=show_about).pack(side="left", padx=8)
+    ui["adv"] = tk.Button(links, relief="flat", bd=0, fg=MUTED, bg=BG, activebackground=BG, activeforeground=FG,
+                          cursor="hand2", font=(FONT, 9), command=toggle_adv)
+    ui["adv"].pack(side="left", padx=8)
+    ui["about"] = tk.Button(links, relief="flat", bd=0, fg=MUTED, bg=BG, activebackground=BG, activeforeground=FG,
+                            cursor="hand2", font=(FONT, 9), command=show_about)
+    ui["about"].pack(side="left", padx=8)
 
     # ---- credit line (GPL: interactive programs show the copyright + no-warranty notice)
     tk.Label(root, text=app_info.CREDIT, font=(FONT, 8), fg="#6b7280", bg=BG, wraplength=330).pack(padx=12, pady=(0, 10))
 
+    def relabel():
+        """(Re)write every language-dependent text."""
+        ui["lang"].config(text=tr("language"))
+        ui["compare"].config(text=tr("compare_off") if cfg["compare"] else tr("compare"))
+        if cfg["compare"]:
+            cmp_lbl.config(text=tr("compare_hint"))
+            cmp_lbl.pack(pady=(0, 2), before=ui["compare"])
+        else:
+            cmp_lbl.pack_forget()
+        ui["hotkeys"].config(text=tr("hotkeys"), justify="right" if rtl() else "center")
+        ui["strength"].config(label=tr("strength"))
+        ui["notes_keys"].config(text=tr("notes_keys"))
+        ui["record"].config(text=tr("record"))
+        ui["data_folder"].config(text=tr("data_folder"))
+        ui["adv"].config(text=tr("advanced") + (" ▾" if adv.winfo_ismapped() else " ▸"))
+        ui["about"].config(text=tr("about"))
+        anchor = "e" if rtl() else "w"
+        info.config(anchor=anchor)
+        paint()
+
     def paint():
         on = p.enabled
-        btn.config(text="ON" if on else "OFF", bg=GREEN if on else GREY, activebackground=GREEN if on else GREY)
-        status.config(text="Eyes locked to the centre" if on else "Normal camera")
+        btn.config(text=tr("on") if on else tr("off"), bg=GREEN if on else GREY, activebackground=GREEN if on else GREY)
+        status.config(text=tr("status_on") if on else tr("status_off"))
         dot.itemconfig(dot_id, fill=GREEN if on else GREY)
 
     def toggle():
@@ -443,63 +556,78 @@ def main():
 
     btn.config(command=toggle)
     notes = NotesWindow(root)
+
     def place_right():
         root.update_idletasks()                      # measure the REAL size after everything is drawn
         w = max(root.winfo_width(), root.winfo_reqwidth())
         frame = root.winfo_rootx() - root.winfo_x()            # Windows border width (not counted by Tk)
         root.geometry("+%d+20" % max(0, root.winfo_screenwidth() - w - 2 * max(frame, 8) - 24))
 
-    place_right()
-    root.after(400, place_right)
-
     last_msg = {}
+    rec_msg = {"until": 0.0}
 
     def tick():
         while events:
             ev = events.pop(0)
             {"toggle": toggle, "panic": panic, "next": lambda: notes.step(1), "prev": lambda: notes.step(-1),
              "notes": notes.toggle}[ev]()
-        f = p.preview
+        f, raw = p.preview, p.raw
         if f is not None:
-            ph = ImageTk.PhotoImage(Image.fromarray(cv2.cvtColor(cv2.resize(f, (304, 171)), cv2.COLOR_BGR2RGB)))
+            if cfg["compare"] and raw is not None:
+                view = np.hstack([cv2.resize(raw, (150, 84)), np.full((84, 4, 3), 31, np.uint8), cv2.resize(f, (150, 84))])
+                view = cv2.resize(view, (304, 84 * 304 // 304))
+            else:
+                view = cv2.resize(f, (304, 171))
+            ph = ImageTk.PhotoImage(Image.fromarray(cv2.cvtColor(view, cv2.COLOR_BGR2RGB)))
             prev.configure(image=ph)
             prev.image = ph
+        if rec.add(raw, f):                              # demo recording finished
+            rec_msg["until"] = time.time() + 4
+            print("[%s] demo saved: %s" % (time.strftime("%H:%M:%S"), rec.path))
         for key, msg in (("cam", p.msg_cam), ("vcam", p.msg_vcam)):   # log every status change (camera problems)
             if last_msg.get(key) != msg:
                 last_msg[key] = msg
                 print("[%s] %s: %s" % (time.strftime("%H:%M:%S"), key, msg))
         have = p.filter.tmpl[0] is not None
         if not have:
-            hint.config(text="First, take your eye picture", fg=AMBER)
-            eye_btn.config(text="Take eye picture")
+            hint.config(text=tr("hint_first"), fg=AMBER)
+            eye_btn.config(text=tr("take_pic"))
         elif not p.enabled:
-            hint.config(text="Ready. Press the button to turn on", fg="#7ddc8f")
-            eye_btn.config(text="Retake eye picture")
+            hint.config(text=tr("hint_ready"), fg="#7ddc8f")
+            eye_btn.config(text=tr("retake_pic"))
         else:
-            hint.config(text="Running. Ctrl+Alt+X turns it off", fg="#7ddc8f")
-        info.config(text=f"{p.msg_cam}\n{p.msg_vcam}\nfps {p.fps:4.1f}  filter {p.ms:4.1f} ms  CPU {p.cpu:3.0f}%\n"
+            hint.config(text=tr("hint_running"), fg="#7ddc8f")
+        if have and p.light_hint:                      # lighting / distance advice wins over the normal hint
+            hint.config(text=tr("light_" + p.light_hint), fg=AMBER)
+        if rec.writer is not None:
+            hint.config(text=tr("recording") % rec.left(), fg=RED)
+        elif time.time() < rec_msg["until"]:
+            hint.config(text=tr("recorded"), fg="#7ddc8f")
+        info.config(text=f"{p.msg_cam}\n{p.msg_vcam}\nfps {p.fps:4.1f}  filter {p.ms:4.1f} ms  CPU {p.cpu:3.0f}%"
+                         f"{'  (low-power mode)' if p.lowpower else ''}\n"
                          f"hotkeys {'OK' if hk['ok'] else 'FAILED (use the button)'}")
         if not (p.t_cap.is_alive() and p.t_proc.is_alive()):
-            # a background thread died (logged in crash.log): exit with an error code so the
-            # run_steadeye.bat guard restarts us within ~2 s instead of leaving a frozen video
-            msg = "[%s] camera/processing thread stopped - exiting for auto-restart\n" % time.strftime("%H:%M:%S")
-            try:
-                with open(app_info.CRASH_LOG, "a", encoding="utf-8") as f:
-                    f.write(msg)
-            except Exception:
-                pass
+            # a background thread died (logged in crash.log): start a fresh copy, then exit, so the video
+            # comes back within ~2 s instead of freezing (works from the Desktop icon too)
+            print("[%s] camera/processing thread stopped - restarting" % time.strftime("%H:%M:%S"))
             try:
                 p.stop()
+                ctypes.windll.kernel32.CloseHandle(single_instance.handle)   # let the new copy start
+                restart_self()
             finally:
                 os._exit(3)
         root.after(50, tick)
 
     def quit_():
+        if rec.writer is not None:
+            rec.writer.release()
         p.stop()
         root.destroy()
 
     root.protocol("WM_DELETE_WINDOW", quit_)
-    paint()
+    relabel()
+    place_right()
+    root.after(400, place_right)
     if "--open-capture" in sys.argv:                 # test hook
         root.after(800, open_capture)
     if "--about" in sys.argv:                        # test hook

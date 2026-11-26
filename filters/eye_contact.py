@@ -193,7 +193,8 @@ class EyeContactFilter(BaseFilter):
                     self.bank.append(dict(yaw=float(z["yaw%d" % j]), tmpl=[z["a%d" % j], z["b%d" % j]],
                                           ear=[float(z["ra%d" % j]), float(z["rb%d" % j])],
                                           target=[z["t%d" % j][0], z["t%d" % j][1]],
-                                          wr=float(z["wr%d" % j]) if ("wr%d" % j) in z.files else None))
+                                          wr=float(z["wr%d" % j]) if ("wr%d" % j) in z.files else None,
+                                          eyew=float(z["ew%d" % j]) if ("ew%d" % j) in z.files else None))
             else:                                                  # old single-picture file
                 ear = [float(z["ra"]), float(z["rb"])] if "ra" in z.files else [None, None]
                 self.bank.append(dict(yaw=None, tmpl=[z["a"], z["b"]], ear=ear, target=None))
@@ -210,6 +211,8 @@ class EyeContactFilter(BaseFilter):
         for j, b in enumerate(self.bank):
             if b.get("wr") is not None:
                 d["wr%d" % j] = b["wr"]
+            if b.get("eyew") is not None:
+                d["ew%d" % j] = b["eyew"]
             d.update({"a%d" % j: b["tmpl"][0], "b%d" % j: b["tmpl"][1], "ra%d" % j: b["ear"][0],
                       "rb%d" % j: b["ear"][1], "yaw%d" % j: b["yaw"] if b["yaw"] is not None else self.yaw_ref,
                       "t%d" % j: np.array(b["target"] if b["target"] is not None else self.target, np.float32)})
@@ -258,7 +261,7 @@ class EyeContactFilter(BaseFilter):
             patch = cv2.warpAffine(frame, A, (self.CW, self.CH), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
             self._tsamples[k].append((e["ear"], patch.astype(np.float32)))
 
-    def finish_template(self, path, append=False, yaw=None, target=None, wr=None):
+    def finish_template(self, path, append=False, yaw=None, target=None, wr=None, eyew=None):
         """Turn the collected samples into one eye picture. append=False starts a new set (head straight);
         append=True adds another head angle to the set. Saves the whole set to `path`."""
         ok = True
@@ -281,7 +284,7 @@ class EyeContactFilter(BaseFilter):
             tm[k] = t.astype(np.float32)
         self._tsamples = [[], []]
         if ok:
-            entry = dict(yaw=yaw, wr=wr, tmpl=tm, ear=ear,
+            entry = dict(yaw=yaw, wr=wr, eyew=eyew, tmpl=tm, ear=ear,
                          target=[np.asarray(x, np.float32) for x in target] if target is not None else None)
             if append and getattr(self, "bank", None):
                 self.bank.append(entry)
@@ -345,7 +348,13 @@ class EyeContactFilter(BaseFilter):
         if self.P["mode"] == "template" and (self.tmpl[0] is None or self.tmpl[1] is None):
             return frame                                    # no eye picture captured yet: never fall back to the old filter
         t = time.perf_counter() if t is None else t
-        lm = self.meter.landmarks(frame)
+        # LOW-POWER MODE (slow laptops): find the face only every other frame, reuse it in between.
+        self._fi = getattr(self, "_fi", 0) + 1
+        if getattr(self, "skip_mesh", False) and self._fi % 2 and getattr(self, "_lm_last", None) is not None:
+            lm = self._lm_last
+        else:
+            lm = self.meter.landmarks(frame)
+            self._lm_last = lm
         if lm is None:
             self.s = [x * 0.8 for x in self.s]
             self.oe.prev = None
@@ -364,6 +373,10 @@ class EyeContactFilter(BaseFilter):
         for e in m["eyes"]:
             e["r"] = ratio * e["W"]
         wr_now = float(np.log(m["eyes"][0]["W"] / max(m["eyes"][1]["W"], 1e-6)))
+        ew0 = self.bank[0].get("eyew") if getattr(self, "bank", None) else None
+        if ew0:                                  # distance check: live eye size vs. eye size in the pictures
+            r = (m["eyes"][0]["W"] + m["eyes"][1]["W"]) / 2 / ew0
+            self.size_ratio = r if not hasattr(self, "size_ratio") else 0.97 * self.size_ratio + 0.03 * r
         if P["mode"] == "template" and getattr(self, "bank", None):
             cur_tmpl, cur_ear, cur_target, cur_yaw, outside = self._pose(m["yaw"], wr_now)   # picture for this head turn
         else:

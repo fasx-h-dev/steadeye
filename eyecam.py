@@ -65,6 +65,8 @@ class Pipeline:
         self.calib_until = 0.0
         self.calib_samples = []
         self.calib_result = None
+        self.light_hint = ""          # lighting advice for the window (see _light_check)
+        self.lowpower = 0             # >0 = weak-laptop mode active (face analysis width in pixels)
         self.cam_name = ""
         self.vcam = None
         self.sent = 0
@@ -106,6 +108,19 @@ class Pipeline:
             comtypes.CoInitialize()
         except Exception:
             pass
+        if os.environ.get("STEADEYE_TEST_PATTERN") == "1":   # developer test mode: no webcam, moving test image
+            self.cam_name = "test pattern"
+            self.msg_cam = "camera OK: test pattern (no webcam)"
+            n = 0
+            while self.running:
+                f = np.zeros((H, W, 3), np.uint8)
+                f[:] = (40, 60, 80)
+                cv2.circle(f, (W // 2 + int(200 * np.sin(n / 20)), H // 2), 80, (200, 200, 200), -1)
+                self.raw, self.raw_t = f, time.time()
+                self.new.set()
+                n += 1
+                time.sleep(1 / FPS)
+            return
         cap = None
         last_ok = time.time()
         while self.running:
@@ -189,14 +204,21 @@ class Pipeline:
             cpu_acc += time.process_time() - c0
             wall_acc += dt
             ema_ms = dt * 1000 if ema_ms == 0 else 0.9 * ema_ms + 0.1 * dt * 1000
-            if self.enabled and now >= self.degraded_until and ema_ms > 38:
+            if self.enabled and now >= self.degraded_until and ema_ms > 30:
                 slow += 1
                 if slow > 15:
-                    self.degraded_until = now + 10
+                    if not getattr(self.filter, "skip_mesh", False):
+                        # WEAK-LAPTOP MODE: find the face every other frame instead of switching off
+                        self.filter.skip_mesh = True
+                        self.lowpower = 1
+                    elif ema_ms > 38:
+                        self.degraded_until = now + 10      # last resort: plain video for 10 s
                     slow = 0
                     ema_ms = 0
             else:
                 slow = 0
+            if not self.calib_until and n_fps == 0:          # once per second: light check (cheap)
+                self._light_check(frame)
             self._vcam_send(out)
             self.preview = out
             n_fps += 1
@@ -205,6 +227,30 @@ class Pipeline:
                 self.ms = ema_ms
                 self.cpu = cpu_acc / (now - t_fps) / (os.cpu_count() or 6) * 100
                 t_fps, n_fps, cpu_acc, wall_acc = now, 0, 0.0, 0.0
+
+    # ------------------------------------------------------------ light check
+    def _light_check(self, frame):
+        """Sets self.light_hint (shown in the window) when lighting hurts quality:
+        too dark, strong backlight, or light very different from when the eye pictures were taken."""
+        small = cv2.resize(frame, (160, 90), interpolation=cv2.INTER_AREA)
+        y = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY).astype(np.float32)
+        centre, whole = float(y[25:70, 50:110].mean()), float(y.mean())
+        hint = ""                     # a key; the window shows it in the user's language (i18n "light_<key>")
+        if centre < 55:
+            hint = "dark"
+        elif whole - centre > 45:
+            hint = "backlit"
+        elif self.enabled and getattr(self.filter, "size_ratio", 1.0) > 1.3:
+            hint = "closer"
+        elif self.enabled and getattr(self.filter, "size_ratio", 1.0) < 0.7:
+            hint = "further"
+        else:
+            gc = [g for g in getattr(self.filter, "gc", [None, None]) if g is not None]
+            if gc and self.enabled:
+                change = float(np.mean([np.abs(np.log(np.asarray(g))).mean() for g in gc]))
+                if change > 0.22:
+                    hint = "changed"
+        self.light_hint = hint
 
     # ------------------------------------------------------------ calibration
     def start_calibration(self, append=False):
@@ -238,12 +284,13 @@ class Pipeline:
         tg = [np.median([r["eyes"][k]["o"] for r in g], axis=0) for k in (0, 1)]
         yaw = float(np.median([r["yaw"] for r in g]))
         wr = float(np.median([np.log(r["eyes"][0]["W"] / max(r["eyes"][1]["W"], 1e-6)) for r in g]))   # eye-shape turn
+        eyew = float(np.median([(r["eyes"][0]["W"] + r["eyes"][1]["W"]) / 2 for r in g]))             # eye size = distance
         append = getattr(self, "calib_append", False)
         if not append:                            # head-straight picture = the reference for everything else
             json.dump(dict(target=[t.tolist() for t in tg], yaw_ref=yaw), open(CALIB, "w"))
             self.filter.target, self.filter.yaw_ref = tg, yaw
         self.filter.reset()
-        tok = self.filter.finish_template(EYE_PICTURE, append=append, yaw=yaw, target=tg, wr=wr)
+        tok = self.filter.finish_template(EYE_PICTURE, append=append, yaw=yaw, target=tg, wr=wr, eyew=eyew)
         self.last_capture_yaw = yaw
         self.last_capture_wr = wr
         self.msg_filter = "calibration saved" + (" + eye picture saved" if tok else " (eye picture failed)")

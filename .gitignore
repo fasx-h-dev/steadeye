@@ -4,7 +4,7 @@ __pycache__/
 venv/
 .venv/
 
-# Personal data must never be uploaded (the app stores it in %LOCALAPPDATA%\GazeLock anyway)
+# Personal data must never be uploaded (the app stores it in %LOCALAPPDATA%\Steadeye anyway)
 *.npz
 *.npz.bak
 gaze_calib*.json
@@ -15,3 +15,8 @@ teleprompter.txt
 *.jpg
 *.png
 !docs/media/*.png
+!assets/*.png
+
+# build output
+build/
+dist/
