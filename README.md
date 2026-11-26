@@ -1,22 +1,35 @@
 # Steadeye
 
-**Natural eye contact on a normal Windows laptop. No RTX card, no Mac, no AI chip needed.**
+**Eye contact that feels natural, for everyone. Free, private, and it runs on a normal Windows laptop.**
 
-When you are nervous, your eyes dart around and the other person sees you looking away.
-Steadeye keeps your eyes calm and looking where you choose, in Microsoft Teams, Zoom, Google Meet
-or any app that lets you pick a camera. It runs **only on your computer**: no cloud, no account,
-no video ever leaves your PC.
+Eye contact is how people feel heard. But on video calls it is hard: the camera is above the screen,
+so looking at the person means looking away from the lens. And for many people, holding eye contact
+is hard in the first place.
 
-The big eye-contact tools need an NVIDIA RTX card, an Apple device, or a laptop with an AI chip.
-Steadeye runs on the normal processor (CPU) instead.
+Steadeye gently keeps your eyes looking at the person you're talking to, in Microsoft Teams, Zoom,
+Google Meet or any app that lets you pick a camera. It runs **only on your computer**: no cloud,
+no account, no video ever leaves your PC.
+
+Big tech already offers eye-contact features, but they need an NVIDIA RTX graphics card, an Apple
+device, or a laptop with an AI chip. **Steadeye brings it to everyone else**, on the normal processor.
 
 > _Demo video coming soon: OFF vs ON, side by side._
 
+## Why it matters
+
+- **Connection and trust.** Calls feel more personal and attentive when the other person feels seen.
+- **Accessibility.** Helps neurodivergent people (ADHD, autism) and people with social anxiety
+  communicate comfortably, without forcing eye contact that feels stressful.
+- **Less fatigue.** No more straining to stare at a tiny webcam lens for a whole meeting.
+- **More control.** People with some eye conditions or limited mobility get more say in how they
+  appear on camera. (Not a medical device; results vary from person to person.)
+
 ## Who it's for
 
-- People with **social anxiety, ADHD or nerves** on camera
-- **Presenters, teachers and content creators**
-- Anyone who wants calmer eye contact on video calls
+- People with **social anxiety, ADHD, autism**, or anyone who gets nervous on camera
+- **Students, teachers and presenters**
+- **Remote workers** in back-to-back meetings
+- Anyone on a normal laptop who wants the eye-contact feature big tech keeps for expensive hardware
 
 ## How it works
 
