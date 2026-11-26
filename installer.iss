@@ -22,7 +22,6 @@ DefaultDirName={autopf}\{#AppName}
 DefaultGroupName={#AppName}
 PrivilegesRequired=admin
 DisableProgramGroupPage=yes
-LicenseFile=LICENSE
 OutputDir=..\installer
 OutputBaseFilename=Steadeye-Setup-{#AppVersion}
 SetupIconFile=assets\steadeye.ico
