@@ -1,4 +1,10 @@
-<p align="center"><img src="assets/logo_wordmark.png" alt="Steadeye" width="480"></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/wordmark-dark.png">
+    <img src="assets/wordmark-light.png" alt="Steadeye" width="460">
+  </picture>
+</p>
+<p align="center"><i>From nervous to steady.</i></p>
 
 # Steadeye
 

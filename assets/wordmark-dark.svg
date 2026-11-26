@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 24 970 296" role="img" aria-label="Steadeye">
+  <g fill="none" stroke-width="20" stroke-linecap="round" stroke-linejoin="round">
+    <g transform="translate(4.0 0)"><path d="M80 66C71 56 60 52 46 52C25 52 11 65 11 84C11 105 28 112 47 118C69 124 84 133 84 154C84 175 67 188 45 188C28 188 15 182 6 171" stroke="#F0FDF9"/></g>
+    <g transform="translate(113.0 0)"><path d="M20 58V162C20 180 30 188 48 188H54" stroke="#F0FDF9"/><path d="M2 92H52" stroke="#F0FDF9"/></g>
+    <g transform="translate(195.0 0)"><path d="M0 140H96M96 140A48 48 0 1 0 83 173" stroke="#F0FDF9"/></g>
+    <g transform="translate(328.0 0)"><circle cx="48" cy="140" r="48" stroke="#F0FDF9"/><path d="M96 92V188" stroke="#F0FDF9"/></g>
+    <g transform="translate(461.0 0)"><circle cx="48" cy="140" r="48" stroke="#F0FDF9"/><path d="M96 52V188" stroke="#F0FDF9"/></g>
+    <g transform="translate(594.0 0)"><path d="M0 140H96M96 140A48 48 0 1 0 83 173" stroke="#4ADEB0"/></g>
+    <g transform="translate(711.0 0)"><path d="M8 92L50 188M92 92L37.6 232" stroke="#4ADEB0"/></g>
+    <g transform="translate(832.0 0)"><path d="M0 140H96M96 140A48 48 0 1 0 83 173" stroke="#4ADEB0"/></g>
+  </g>
+  <defs><linearGradient id="u-dark" gradientUnits="userSpaceOnUse" x1="534.0" y1="0" x2="554.0" y2="0"><stop stop-color="#4ADEB0"/><stop offset="1" stop-color="#F0FDF9"/></linearGradient></defs>
+  <path d="M0 286C28.3 286 42.4 264 70.7 264C116.4 264 139.3 308 185.0 308C230.7 308 253.5 269 299.2 269C342.7 269 364.5 297 408.0 297C462.4 297 489.6 286 544.0 286H938.0" fill="none" stroke="url(#u-dark)" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

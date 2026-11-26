@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Steadeye icon">
+  <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#0E7490"/><stop offset="1" stop-color="#22A66A"/></linearGradient></defs>
+  <rect width="512" height="512" rx="116" fill="url(#g)"/>
+  <defs><linearGradient id="line" gradientUnits="userSpaceOnUse" x1="284.0" y1="0" x2="312.0" y2="0"><stop stop-color="#6EE7B7"/><stop offset="1" stop-color="#fff"/></linearGradient></defs>
+  <path d="M72 256C96 256 108 148 140 148C180 148 178 364 220 364C260 364 254 256 298 256H440" fill="none" stroke="url(#line)" stroke-width="48" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
