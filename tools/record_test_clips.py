@@ -1,3 +1,10 @@
+# Steadeye - eye-contact helper for video calls
+# Copyright (C) 2026 Faisal Alfatehi
+#
+# This program is free software; you can redistribute it and/or modify it under the terms of the
+# GNU General Public License as published by the Free Software Foundation; either version 2 of the
+# License, or (at your option) any later version. This program is distributed WITHOUT ANY WARRANTY.
+# See the LICENSE file for details.
 """Guided test-clip recorder (for testing Steadeye on YOUR face, offline).
 
 Records short scripted clips from the webcam with on-screen prompts and beeps. Nothing is recorded until you

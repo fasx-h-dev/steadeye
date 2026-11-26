@@ -1,3 +1,10 @@
+# Steadeye - eye-contact helper for video calls
+# Copyright (C) 2026 Faisal Alfatehi
+#
+# This program is free software; you can redistribute it and/or modify it under the terms of the
+# GNU General Public License as published by the Free Software Foundation; either version 2 of the
+# License, or (at your option) any later version. This program is distributed WITHOUT ANY WARRANTY.
+# See the LICENSE file for details.
 """Weak-laptop simulation: limits this process to N CPU cores and measures the per-frame cost of the full
 eye filter (face tracking + eye picture) on a recorded clip, with and without low-power mode.
 30 fps needs < 33 ms per frame (plus camera + output overhead, so ~25 ms is the comfortable limit).

@@ -67,7 +67,9 @@ S = {
         "about_body": "An eye-contact helper for video calls: for people with social anxiety, ADHD or nerves,\n"
                       "for presenters, teachers and creators.\n\n"
                       "You are responsible for following the rules of any meeting, exam, interview or platform\n"
-                      "you use it in. Do not use Steadeye to deceive people or for anything illegal.",
+                      "you use it in. Do not use Steadeye to deceive people or for anything illegal.\n\n"
+                      "Free software under the GNU GPL (version 2 or later). No warranty.\n"
+                      "Copyright (C) 2026 Faisal Alfatehi.",
     },
     "ar": {
         "take_pic": "التقط صورة العين",
@@ -129,7 +131,9 @@ S = {
         "about_body": "مساعد للتواصل البصري في مكالمات الفيديو: لمن لديهم قلق اجتماعي\n"
                        "أو فرط حركة وتشتت انتباه أو توتر، وللمقدمين والمعلمين وصانعي المحتوى.\n\n"
                        "أنت مسؤول عن اتباع قواعد أي اجتماع أو اختبار أو مقابلة أو منصة تستخدمه فيها.\n"
-                       "لا تستخدم Steadeye لخداع الناس أو لأي شيء غير قانوني.",
+                       "لا تستخدم Steadeye لخداع الناس أو لأي شيء غير قانوني.\n\n"
+                       "برنامج حر بموجب رخصة GNU GPL (الإصدار 2 أو أحدث)، بدون أي ضمان.\n"
+                       "Copyright (C) 2026 Faisal Alfatehi.",
     },
 }
 

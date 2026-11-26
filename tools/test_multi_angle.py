@@ -1,3 +1,10 @@
+# Steadeye - eye-contact helper for video calls
+# Copyright (C) 2026 Faisal Alfatehi
+#
+# This program is free software; you can redistribute it and/or modify it under the terms of the
+# GNU General Public License as published by the Free Software Foundation; either version 2 of the
+# License, or (at your option) any later version. This program is distributed WITHOUT ANY WARRANTY.
+# See the LICENSE file for details.
 """Functional test of the multi-angle eye-picture bank (no camera needed).
 Builds 3 pictures from a 'look at the dot' clip, pretends they were taken at 3 head angles,
 runs a test clip, and reports how often the picture is used and whether the switching between
