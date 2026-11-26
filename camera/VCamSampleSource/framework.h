@@ -51,6 +51,6 @@
 #include "wintrace.h"
 
 #pragma comment(lib, "mfsensorgroup")
-// 3cad447d-f283-4af4-a3b2-6f5363309f52
+// Steadeye Camera: 1dbc040b-018c-4929-b0b1-9000e41d94d5
 extern GUID CLSID_VCam;
 

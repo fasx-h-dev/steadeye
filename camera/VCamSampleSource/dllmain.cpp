@@ -8,8 +8,8 @@
 #include "MediaSource.h"
 #include "Activator.h"
 
-// 3cad447d-f283-4af4-a3b2-6f5363309f52
-GUID CLSID_VCam = { 0x3cad447d,0xf283,0x4af4,{0xa3,0xb2,0x6f,0x53,0x63,0x30,0x9f,0x52} };
+// Steadeye Camera: 1dbc040b-018c-4929-b0b1-9000e41d94d5
+GUID CLSID_VCam = { 0x1dbc040b,0x018c,0x4929,{0xb0,0xb1,0x90,0x00,0xe4,0x1d,0x94,0xd5} };
 HMODULE _hModule;
 
 BOOL APIENTRY DllMain(HMODULE hModule, DWORD dwReason, LPVOID lpReserved)

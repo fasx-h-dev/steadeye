@@ -6,6 +6,8 @@ from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs
 datas = collect_data_files("mediapipe")          # face-mesh model files
 datas += [("LICENSE", "."), ("THIRD_PARTY_NOTICES.md", "."), ("README.md", "."), ("assets/steadeye.ico", "assets")]
 binaries = collect_dynamic_libs("mediapipe") + collect_dynamic_libs("pyvirtualcam")
+# Steadeye Camera (build camera/VCamSample.sln first): helper exe + camera DLL, in <app>\camera
+binaries += [("camera/x64/Release/VCamSample.exe", "camera"), ("camera/x64/Release/VCamSampleSource.dll", "camera")]
 
 a = Analysis(
     ["steadeye.py"],

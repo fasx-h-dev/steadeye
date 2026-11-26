@@ -31,6 +31,7 @@ import app_info
 from core.camera_manager import CameraManager
 from filters.eye_contact import EyeContactFilter, GazeMeter, measure
 import pyvirtualcam
+from camera_out import SteadeyeCameraOut
 
 W, H, FPS = 1280, 720, 30
 CALIB = app_info.CALIBRATION          # personal data lives in %LOCALAPPDATA%\Steadeye, not next to the code
@@ -69,11 +70,15 @@ class Pipeline:
         self.lowpower = 0             # >0 = weak-laptop mode active (face analysis width in pixels)
         self.cam_name = ""
         self.vcam = None
+        self.vcam_retry_at = 0.0
+        self.obs_msg = "OBS Virtual Camera: starting"
+        self.scam = SteadeyeCameraOut()
         self.sent = 0
         self.t_cap = threading.Thread(target=self._capture, daemon=True)
         self.t_proc = threading.Thread(target=self._process, daemon=True)
 
     def start(self):
+        self.scam.start()
         self.t_cap.start()
         self.t_proc.start()
 
@@ -147,26 +152,34 @@ class Pipeline:
 
     # ------------------------------------------------------------ vcam
     def _vcam_send(self, frame):
-        if self.vcam is None:
+        """Send the frame to BOTH outputs: Steadeye Camera (our own, Windows 11) and the OBS Virtual Camera
+        (if OBS is installed). Either one failing never blocks the other or the video loop."""
+        if frame.shape[1] != W or frame.shape[0] != H:
+            frame = cv2.resize(frame, (W, H))
+        try:
+            self.scam.send(frame)
+        except Exception as e:
+            self.scam.status = "Steadeye Camera error: %s" % str(e)[:50]
+        if self.vcam is None and time.time() >= self.vcam_retry_at:
             try:
                 self.vcam = pyvirtualcam.Camera(width=W, height=H, fps=FPS, fmt=pyvirtualcam.PixelFormat.BGR)
-                self.msg_vcam = f"virtual camera ON: {self.vcam.device}"
+                self.obs_msg = f"OBS Virtual Camera ON: {self.vcam.device}"
             except Exception as e:
-                self.msg_vcam = f"virtual camera error: {str(e)[:60]} (retrying)"
-                time.sleep(1)
-                return
-        try:
-            if frame.shape[1] != W or frame.shape[0] != H:
-                frame = cv2.resize(frame, (W, H))
-            self.vcam.send(frame)
-            self.sent += 1
-        except Exception as e:
-            self.msg_vcam = f"virtual camera send failed: {str(e)[:50]} (retrying)"
+                self.obs_msg = f"OBS Virtual Camera not available ({str(e)[:40]})"
+                self.vcam_retry_at = time.time() + 5          # retry later, never stall the video
+        if self.vcam is not None:
             try:
-                self.vcam.close()
-            except Exception:
-                pass
-            self.vcam = None
+                self.vcam.send(frame)
+                self.sent += 1
+            except Exception as e:
+                self.obs_msg = f"OBS Virtual Camera send failed: {str(e)[:40]} (retrying)"
+                try:
+                    self.vcam.close()
+                except Exception:
+                    pass
+                self.vcam = None
+                self.vcam_retry_at = time.time() + 2
+        self.msg_vcam = self.scam.status + " | " + self.obs_msg
 
     # ------------------------------------------------------------ main loop
     def _process(self):
@@ -301,6 +314,7 @@ class Pipeline:
         self.running = False
         self.t_cap.join(timeout=3)
         self.t_proc.join(timeout=3)
+        self.scam.stop()
         if self.vcam is not None:
             try:
                 self.vcam.close()

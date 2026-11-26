@@ -67,7 +67,9 @@ bool FrameGenerator::DrawSharedFrame()
 		return false;
 
 	auto now = GetTickCount64();
-	auto seq = InterlockedCompareExchange64((volatile LONG64*)&header->seq, 0, 0);   // atomic read
+	// plain aligned 64-bit read (atomic on x64). NOT InterlockedCompareExchange64: that needs write access and
+	// this view is read-only, which would crash the camera.
+	auto seq = *(volatile const LONG64*)&header->seq;
 	if (seq != _lastSeq)
 	{
 		_lastSeq = seq;

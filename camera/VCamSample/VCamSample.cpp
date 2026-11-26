@@ -1,11 +1,14 @@
+// Based on VCamSample by Simon Mourier (MIT, see camera/LICENSE-VCamSample.txt).
+// Modified for Steadeye by Faisal Alfatehi, 2026: headless host for "Steadeye Camera".
 #include "framework.h"
+#include <shellapi.h>
 #include "tools.h"
 #include "VCamSample.h"
 
 #define MAX_LOADSTRING 100
 
-// 3cad447d-f283-4af4-a3b2-6f5363309f52
-static GUID CLSID_VCam = { 0x3cad447d,0xf283,0x4af4,{0xa3,0xb2,0x6f,0x53,0x63,0x30,0x9f,0x52} };
+// Steadeye Camera: 1dbc040b-018c-4929-b0b1-9000e41d94d5
+static GUID CLSID_VCam = { 0x1dbc040b,0x018c,0x4929,{0xb0,0xb1,0x90,0x00,0xe4,0x1d,0x94,0xd5} };
 
 HINSTANCE _instance;
 WCHAR _title[MAX_LOADSTRING];
@@ -22,85 +25,75 @@ HRESULT UnregisterVirtualCamera();
 
 int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, _In_ LPWSTR lpCmdLine, _In_ int nCmdShow)
 {
+	// Steadeye Camera host (no window). Registers the "Steadeye Camera" virtual camera for as long as it runs.
+	// Started by the Steadeye app with:  SteadeyeCamera.exe --parent <pid>
+	// Stops (and removes the camera) when the Steadeye app exits/crashes, or when the named event
+	// Local\SteadeyeCameraQuit is signalled.
 	UNREFERENCED_PARAMETER(hPrevInstance);
-	UNREFERENCED_PARAMETER(lpCmdLine);
-
-	// set tracing & CRT leak tracking
+	UNREFERENCED_PARAMETER(nCmdShow);
+	_instance = hInstance;
 	WinTraceRegister();
-	WINTRACE(L"WinMain starting '%s'", GetCommandLineW());
-	_CrtSetReportMode(_CRT_WARN, _CRTDBG_MODE_DEBUG);
+	WINTRACE(L"SteadeyeCamera starting '%s'", GetCommandLineW());
 
-	wil::SetResultLoggingCallback([](wil::FailureInfo const& failure) noexcept
-		{
-			wchar_t str[2048];
-			if (SUCCEEDED(wil::GetFailureLogString(str, _countof(str), failure)))
-			{
-				WinTrace(2, 0, str); // 2 => error
-#ifndef _DEBUG
-				TaskDialog(nullptr, nullptr, _title, L"A fatal error has occured. Press OK to terminate.", str, TDCBF_OK_BUTTON, TD_WARNING_ICON, nullptr);
-#endif
-			}
-		});
-
-	LoadStringW(hInstance, IDS_APP_TITLE, _title, MAX_LOADSTRING);
-	LoadStringW(hInstance, IDC_VCAMSAMPLE, _windowClass, MAX_LOADSTRING);
-	MyRegisterClass(hInstance);
-	auto hwnd = InitInstance(hInstance, nCmdShow);
-	if (hwnd)
+	DWORD parentPid = 0;
+	int argc = 0;
+	auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+	for (int i = 1; argv && i + 1 < argc; i++)
 	{
-		winrt::init_apartment();
-		if (SUCCEEDED(MFStartup(MF_VERSION)))
+		if (!lstrcmpiW(argv[i], L"--parent"))
 		{
-			TASKDIALOGCONFIG config{};
-			config.cbSize = sizeof(TASKDIALOGCONFIG);
-			config.hInstance = hInstance;
-			config.hwndParent = hwnd;
-			config.pszWindowTitle = _title;
-			config.dwCommonButtons = TDCBF_CLOSE_BUTTON;
-			auto hr = RegisterVirtualCamera();
-			if (SUCCEEDED(hr))
-			{
-				config.pszMainInstruction = L"VCam was started, you can now run a program such as Windows Camera to visualize the output.\nPress Close to stop VCam and exit this program.";
-				config.pszContent = L"This may stop VCam access for visualizing programs too.";
-				config.pszMainIcon = TD_INFORMATION_ICON;
-				TaskDialogIndirect(&config, nullptr, nullptr, nullptr);
-
-				//auto accelerators = LoadAccelerators(hInstance, MAKEINTRESOURCE(IDC_VCAMSAMPLE));
-				//MSG msg;
-				//while (GetMessage(&msg, nullptr, 0, 0))
-				//{
-				//	if (!TranslateAccelerator(msg.hwnd, accelerators, &msg))
-				//	{
-				//		TranslateMessage(&msg);
-				//		DispatchMessage(&msg);
-				//	}
-				//}
-
-				UnregisterVirtualCamera();
-			}
-			else
-			{
-				config.pszMainInstruction = L"VCam could not be started. Make sure you have registered the VCamSampleSource dll.\nPress Close to exit this program.";
-				wchar_t text[1024];
-				wchar_t errorText[256];
-				FormatMessage(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, nullptr, hr, 0, errorText, _countof(errorText), nullptr);
-				wsprintf(text, L"Error 0x%08X (%u): %s", hr, hr, errorText);
-				config.pszContent = text;
-
-				config.pszMainIcon = TD_ERROR_ICON;
-				TaskDialogIndirect(&config, nullptr, nullptr, nullptr);
-			}
-
-			_vcam.reset();
-			MFShutdown();
+			parentPid = (DWORD)_wtoi(argv[i + 1]);
 		}
 	}
+	if (argv)
+	{
+		LocalFree(argv);
+	}
+	UNREFERENCED_PARAMETER(lpCmdLine);
 
-	// cleanup & CRT leak checks
-	_CrtDumpMemoryLeaks();
-	WINTRACE(L"WinMain exiting '%s'", GetCommandLineW());
+	int exitCode = 0;
+	winrt::init_apartment();
+	if (SUCCEEDED(MFStartup(MF_VERSION)))
+	{
+		auto hr = RegisterVirtualCamera();
+		if (SUCCEEDED(hr))
+		{
+			HANDLE waits[2]{};
+			DWORD count = 0;
+			waits[count++] = CreateEventW(nullptr, TRUE, FALSE, L"Local\\SteadeyeCameraQuit");
+			if (parentPid)
+			{
+				auto parent = OpenProcess(SYNCHRONIZE, FALSE, parentPid);
+				if (parent)
+				{
+					waits[count++] = parent;
+				}
+			}
+			WaitForMultipleObjects(count, waits, FALSE, INFINITE);
+			for (DWORD i = 0; i < count; i++)
+			{
+				if (waits[i])
+				{
+					CloseHandle(waits[i]);
+				}
+			}
+			UnregisterVirtualCamera();
+		}
+		else
+		{
+			WINTRACE(L"SteadeyeCamera could not start: 0x%08X", hr);
+			exitCode = 2;          // not registered (regsvr32 missing) or Windows older than 11
+		}
+		_vcam.reset();
+		MFShutdown();
+	}
+	else
+	{
+		exitCode = 3;
+	}
+	WINTRACE(L"SteadeyeCamera exiting %d", exitCode);
 	WinTraceUnregister();
-	return 0;
+	return exitCode;
 }
 
 HRESULT RegisterVirtualCamera()
@@ -110,7 +103,7 @@ HRESULT RegisterVirtualCamera()
 		MFVirtualCameraType_SoftwareCameraSource,
 		MFVirtualCameraLifetime_Session,
 		MFVirtualCameraAccess_CurrentUser,
-		_title,
+		L"Steadeye Camera",
 		clsid.c_str(),
 		nullptr,
 		0,

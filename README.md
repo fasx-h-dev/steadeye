@@ -51,15 +51,20 @@ It starts **OFF** (normal camera) every time, and `Ctrl+Alt+X` turns it off inst
 
 ## Requirements
 
-- Windows 10/11
+- **Windows 11**: Steadeye has its own built-in virtual camera, **Steadeye Camera**. Nothing else to install.
+- Windows 10: install [OBS Studio](https://obsproject.com/) and pick **OBS Virtual Camera** in your video app
+  (Windows 10 doesn't support built-in virtual cameras).
 - A webcam
-- [OBS Studio](https://obsproject.com/) installed (Steadeye sends its video to the **OBS Virtual Camera** device)
-- Python 3.11
 
 No NVIDIA graphics card or special AI chip is needed. Measured so far: about 30 fps, 18 ms per frame
 and ~10 % CPU on an Intel Core 7 350 laptop with 16 GB RAM. Slower laptops are not tested yet.
 
 ## Install
+
+Download **Steadeye-Setup.exe** from the Releases page and run it (it asks for admin once, to set up
+Steadeye Camera). Windows may warn that the app is from an unknown publisher: the app isn't code-signed yet.
+
+### Run from source (developers, Python 3.11)
 
 ```powershell
 git clone https://github.com/fasx-h-dev/steadeye.git
@@ -73,7 +78,7 @@ Then double-click **`run_steadeye.bat`**.
 ## Use
 
 1. In Steadeye click **Take eye picture**, press **Start**, and follow the 3 short steps (look at the red dot on each high beep). Press **Keep**.
-2. In your video app, choose the camera **OBS Virtual Camera**.
+2. In your video app, choose the camera **Steadeye Camera** (Windows 11) or **OBS Virtual Camera** (Windows 10).
 3. Press the big button (or `Ctrl+Alt+G`) to turn it on.
 
 | Hotkey | Action |
@@ -92,7 +97,7 @@ Steadeye has no internet features at all.
 
 - Three pictures cover small head turns. Large head turns switch back to your real eyes.
 - Tested so far mainly on one person, with glasses, on one Intel laptop. Please report how it works for you.
-- Needs OBS Studio installed for now (its virtual camera). A built-in camera is planned.
+- Steadeye Camera is new: tested with a camera app; a full Teams/Zoom test with another person is still to do.
 - Bright reflections on glasses and very dark rooms make it look less natural.
 
 ## Intended use and responsibility
