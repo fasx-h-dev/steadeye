@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/logo_wordmark.png" alt="Steadeye" width="480"></p>
+
 # Steadeye
 
 **Eye contact that feels natural, for everyone. Free, private, and it runs on a normal Windows laptop.**

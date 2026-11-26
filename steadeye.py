@@ -177,25 +177,36 @@ class CaptureDialog:
         except Exception:
             pass
 
-    # 3 quick pictures at different head angles, always looking at the dot (append=False starts a new set)
-    STEPS = [("step0", False), ("step1", True), ("step2", True)]
+    # Pictures at different head angles, always looking at the dot (append=False starts a new set).
+    # Quick = 3 (straight, a little left/right). Best = 5 (adds a bigger left/right turn for bigger head moves).
+    STEPS_QUICK = [("step0", False), ("step1", True), ("step2", True)]
+    STEPS_BEST = STEPS_QUICK + [("step3", True), ("step4", True)]
+    STEPS = STEPS_QUICK
+    # per left/right pair: (min turn, max turn) in eye-shape units
+    PAIR_LIMITS = {2: (0.03, 0.22), 4: (0.08, 0.36)}
 
-    def _check_turns(self):
-        """Left/right pictures must be turned a little, about equally, in opposite directions.
-        Uses eye shape (log of left/right eye width): uneven turns made one eye look wrong in testing."""
-        s0, sl, sr = self.shapes.get(0), self.shapes.get(1), self.shapes.get(2)
+    def _check_turns(self, last):
+        """Each left/right pair must be turned about equally, in opposite directions, within limits.
+        The bigger pair must be turned further than the small pair. Uses eye shape (log of left/right
+        eye width): uneven turns made one eye look wrong in testing."""
+        s0, sl, sr = self.shapes.get(0), self.shapes.get(last - 1), self.shapes.get(last)
         if None in (s0, sl, sr):
             return None
         dl, dr = sl - s0, sr - s0
         if dl * dr >= 0:
             return tr("turn_same")
+        lo, hi = self.PAIR_LIMITS[last]
         small, big = sorted((abs(dl), abs(dr)))
-        if small < 0.03:
+        if small < lo:
             return tr("turn_small")
-        if big > 0.22:
+        if big > hi:
             return tr("turn_big")
         if big / small > 2.2:
             return tr("turn_uneven")
+        if last == 4:                                      # bigger turns must really be bigger
+            pl, pr = self.shapes[1] - s0, self.shapes[2] - s0
+            if abs(dl) < abs(pl) * 1.3 or abs(dr) < abs(pr) * 1.3:
+                return tr("turn_more")
         return None
 
     def intro(self):
@@ -204,7 +215,13 @@ class CaptureDialog:
         self.shapes = {}
         self.big.config(text=tr("cap_title"))
         self.small.config(text=tr("cap_intro"))
-        self._buttons((tr("b_start"), lambda: self.countdown(3), GREEN), (tr("b_cancel"), self.cancel, GREY))
+
+        def go(steps):
+            self.STEPS = steps
+            self.countdown(3)
+
+        self._buttons((tr("b_quick"), lambda: go(self.STEPS_QUICK), GREEN),
+                      (tr("b_best"), lambda: go(self.STEPS_BEST), BLUE), (tr("b_cancel"), self.cancel, GREY))
 
     def _show_dot(self):
         if self.dot is not None:
@@ -258,14 +275,15 @@ class CaptureDialog:
             self._buttons((tr("b_again"), self.intro, BLUE), (tr("b_cancel"), self.cancel, GREY))
             return
         self.shapes[self.step] = getattr(self.p, "last_capture_wr", None)
-        if self.step == 2:                                  # both side pictures done: were the turns even?
-            problem = self._check_turns()
+        if self.step in self.PAIR_LIMITS:                   # a left/right pair is done: were the turns even?
+            problem = self._check_turns(self.step)
             if problem:
-                self.p.filter.bank = self.p.filter.bank[:1]     # keep the straight picture, redo the sides
+                keep = self.step - 1                         # keep everything before this pair, redo the pair
+                self.p.filter.bank = self.p.filter.bank[:keep]
                 self.p.filter._save_bank(self.tp)
                 self.big.config(text=tr("redo_title"))
                 self.small.config(text=problem)
-                self.step = 1
+                self.step = keep
                 self._buttons((tr("b_redo"), lambda: self.countdown(3), BLUE), (tr("b_cancel"), self.cancel, GREY))
                 return
         self.step += 1

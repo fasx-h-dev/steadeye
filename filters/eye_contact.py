@@ -309,11 +309,24 @@ class EyeContactFilter(BaseFilter):
         sel = M > 0.5
         if sel.sum() < 8:
             return
-        gain_c = np.clip(np.median(roi[sel], axis=0) / np.maximum(np.median(T[sel], axis=0), 1.0), 0.7, 1.4)
+        # Brightness/colour match. Range 0.25..2.5 (was 0.7..1.4): the 1000-trial stress test showed glowing,
+        # too-bright eyes in dark rooms because the old limit could not darken the picture enough.
+        gain_c = np.clip(np.median(roi[sel], axis=0) / np.maximum(np.median(T[sel], axis=0), 1.0), 0.25, 2.5)
         prev = self.gc[k]
-        gain_c = gain_c if prev is None else prev + 0.15 * (gain_c - prev)   # slow average: no colour flicker
+        gain_c = gain_c if prev is None else prev + 0.25 * (gain_c - prev)   # smoothed: no colour flicker
         self.gc[k] = gain_c
         T = np.clip(T * gain_c, 0, 255)                            # match this frame's lighting
+        # Sharpness match: a blurry/cheap camera makes the stored (sharp) picture look pasted on, so blur the
+        # picture until it is about as sharp as the live eye (Laplacian energy inside the eye opening).
+        live_sharp = float(np.abs(cv2.Laplacian(roi.mean(axis=2), cv2.CV_32F))[sel].mean())
+        pic_sharp = float(np.abs(cv2.Laplacian(T.mean(axis=2), cv2.CV_32F))[sel].mean())
+        if pic_sharp > 1e-3 and live_sharp < 0.8 * pic_sharp:
+            sigma = float(np.clip(1.6 * (pic_sharp / max(live_sharp, 1e-3) - 1.0), 0.0, 3.0))
+            prev_s = getattr(self, "blur_s", [0.0, 0.0])
+            prev_s[k] = prev_s[k] + 0.2 * (sigma - prev_s[k])       # smoothed so it never pulses
+            self.blur_s = prev_s
+            if prev_s[k] > 0.3:
+                T = cv2.GaussianBlur(T, (0, 0), prev_s[k])
         alpha = (M * gain)[..., None]
         res = roi * (1 - alpha) + T * alpha
         # live glints / reflections stay live: bright spots of the real frame are screened back on top

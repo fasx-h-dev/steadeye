@@ -37,13 +37,18 @@ S = {
         # capture window
         "cap_title": "Take your eye pictures",
         "cap_intro": "Sit the way you will sit in the call.\n"
-                     "You will take 3 quick pictures: head straight, a little left, a little right.\n"
+                     "Quick: 3 pictures (head straight, a little left, a little right).\n"
+                     "Best: 5 pictures (also a bigger turn each way) for bigger head movements.\n"
                      "Each time, look at the red dot on the high beep for 4 seconds.\n"
                      "The dot sits where the other person's face will be.\n\n"
                      "Nothing is recorded before you press Start. Nothing leaves this computer.",
         "step0": "Face the screen normally.",
         "step1": "Turn your head a little to the LEFT.\nKeep your eyes on the red dot.",
         "step2": "Turn your head a little to the RIGHT.\nKeep your eyes on the red dot.",
+        "step3": "Turn your head MORE to the LEFT (like glancing at a second screen).\nKeep your eyes on the red dot.",
+        "step4": "Turn your head MORE to the RIGHT, about the same amount.\nKeep your eyes on the red dot.",
+        "turn_more": "The bigger turns should be bigger than the small ones. Turn a bit further both ways.",
+        "b_quick": "Quick (3)", "b_best": "Best (5)",
         "count": "Picture %d of %d:  %d",
         "look_now": "Look at the red dot now", "hold": "Hold still...",
         "fail_title": "That didn't work",
@@ -92,13 +97,18 @@ S = {
         "already_running": "Steadeye يعمل بالفعل. ابحث عن نافذته.",
         "cap_title": "التقط صور عينيك",
         "cap_intro": "اجلس كما ستجلس في المكالمة.\n"
-                     "ستلتقط 3 صور سريعة: الرأس مستقيم، ثم قليلاً لليسار، ثم قليلاً لليمين.\n"
+                     "سريع: 3 صور (الرأس مستقيم، ثم قليلاً لليسار، ثم قليلاً لليمين).\n"
+                     "الأفضل: 5 صور (ولفّة أكبر لكل جهة) لحركات رأس أكبر.\n"
                      "في كل مرة، انظر إلى النقطة الحمراء عند الصوت العالي لمدة 4 ثوانٍ.\n"
                      "النقطة في مكان وجه الشخص الآخر.\n\n"
                      "لا يُسجّل شيء قبل أن تضغط ابدأ. ولا يغادر شيء جهازك.",
         "step0": "انظر إلى الشاشة بشكل طبيعي.",
         "step1": "أدِر رأسك قليلاً إلى اليسار.\nوابقِ عينيك على النقطة الحمراء.",
         "step2": "أدِر رأسك قليلاً إلى اليمين.\nوابقِ عينيك على النقطة الحمراء.",
+        "step3": "أدِر رأسك أكثر إلى اليسار.\nوابقِ عينيك على النقطة الحمراء.",
+        "step4": "أدِر رأسك أكثر إلى اليمين، بنفس المقدار.\nوابقِ عينيك على النقطة الحمراء.",
+        "turn_more": "يجب أن تكون اللفّات الكبيرة أكبر من الصغيرة. أدِر رأسك أكثر قليلاً.",
+        "b_quick": "سريع (3)", "b_best": "الأفضل (5)",
         "count": "الصورة %d من %d:  %d",
         "look_now": "انظر إلى النقطة الحمراء الآن",
         "hold": "اثبت...",
