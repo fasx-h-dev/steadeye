@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/
+
+# Personal data must never be uploaded (the app stores it in %LOCALAPPDATA%\GazeLock anyway)
+*.npz
+*.npz.bak
+gaze_calib*.json
+notes.txt
+teleprompter.txt
+*.log
+*.mp4
+*.jpg
+*.png
+!docs/media/*.png
