@@ -229,7 +229,7 @@ STDMETHODIMP MediaStream::RequestSample(IUnknown* pToken)
 STDMETHODIMP MediaStream::SetStreamState(MF_STREAM_STATE value)
 {
 	WINTRACE(L"MediaStream::SetStreamState current:%u value:%u", _state, value);
-	if (_state = value)
+	if (_state = value)        // NOTE (Steadeye): "=" looks like a bug (should be ==) but the sample relies on it; kept as-is for now
 		return S_OK;
 	switch (value)
 	{

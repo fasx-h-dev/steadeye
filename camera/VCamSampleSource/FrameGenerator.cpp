@@ -248,6 +248,21 @@ HRESULT FrameGenerator::Generate(IMFSample* sample, REFGUID format, IMFSample** 
 			DWORD status = 0;
 			RETURN_IF_FAILED(_converter->ProcessOutput(0, 1, &buffer, &status));
 			*outSample = buffer.pSample;
+			if (buffer.pEvents)
+			{
+				buffer.pEvents->Release();
+			}
+			// Steadeye fix: the converted (NV12) sample has no timestamp. Previews ignore that, but video
+			// encoders (what Teams sends to the other person) drop frames without time -> black for them.
+			LONGLONG time = 0, duration = 0;
+			if (*outSample && SUCCEEDED(sample->GetSampleTime(&time)))
+			{
+				(*outSample)->SetSampleTime(time);
+			}
+			if (*outSample && SUCCEEDED(sample->GetSampleDuration(&duration)))
+			{
+				(*outSample)->SetSampleDuration(duration);
+			}
 		}
 		else
 		{

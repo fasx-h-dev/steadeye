@@ -335,9 +335,64 @@ class EyeContactFilter(BaseFilter):
         res = np.maximum(res, roi * glint[..., None] * alpha)
         out[y0:y1, x0:x1] = np.clip(res, 0, 255).astype(np.uint8)
 
+    def _template_frame(self, out, m, cur_tmpl, cur_ear, cur_target, pose_fade, info):
+        """Eye-picture mode for one frame. BOTH EYES SHARE ONE DECISION (one on/off amount `g`):
+        if either eye blinks, squints, or looks far away, both eyes go back to real together. Deciding per eye
+        made one eye switch while the other stayed locked = cross-eyed ("one eye looks at the nose").
+        Far-away gaze uses hysteresis (on below 0.32, off above 0.42 eye-widths) so it never flickers at the edge,
+        and while switching, the picture's iris is moved onto the real iris (up to 0.7 eye-widths) so the
+        cross-fade never shows a see-through or double eye."""
+        P = self.P
+        eyes = m["eyes"]
+        errs, ens, lids, ratios = [], [], [], []
+        for i, e in enumerate(eyes):
+            oe = self.open_ear[i]
+            oe = e["ear"] if oe is None else oe + (0.25 if e["ear"] > oe else 0.01) * (e["ear"] - oe)
+            self.open_ear[i] = oe
+            err = cur_target[i] - e["o"]                          # where the iris should be (eye-width units)
+            ref = cur_ear[i] if cur_ear[i] else oe                # eye opening seen while the picture was taken
+            ratio = e["ear"] / max(ref, 1e-6)
+            lid = smoothstep(0.78, 0.88, ratio) * (1.0 - smoothstep(1.12, 1.22, ratio))   # squint / wide eyes
+            p1, p2 = self.prev_ratio[i]                           # lid starting to close: cut at once
+            if (p2 - ratio > 0.09) or (p1 - ratio > 0.06 and ratio < 0.85):
+                self.lock[i] = 5
+            self.prev_ratio[i] = (ratio, p1)
+            if self.lock[i] > 0:
+                self.lock[i] -= 1
+                lid = 0.0
+            errs.append(err); ens.append(float(np.linalg.norm(err))); lids.append(lid); ratios.append(ratio)
+
+        en_j = max(ens)                                           # the eye that looks furthest away decides
+        far = getattr(self, "far", False)
+        far = en_j > 0.42 if not far else en_j > 0.32             # hysteresis: no flicker at the edge
+        self.far = far
+        self.nf += 1
+        want = (0.0 if far else 1.0) * min(lids) * self.move_ok * pose_fade * smoothstep(15, 30, self.nf)
+        g = self.tg[0]
+        if max(self.lock) > 0:
+            g = 0.0                                               # blink in either eye: both eyes real immediately
+        g += (0.3 if want > g else 0.6) * (want - g)              # glide in ~6 frames, out ~3
+        g = 0.0 if g < 0.02 else g
+        self.tg = [g, g]
+
+        follow = (1.0 - self.intensity) * 0.6
+        for i, e in enumerate(eyes):
+            self.walk[i] = 0.92 * self.walk[i] + np.random.normal(0, 0.0025, 2)   # slow natural drift
+            if np.random.rand() < 0.03:
+                self.walk[i] += np.random.normal(0, 0.006, 2)                    # occasional micro-jump
+            drift = np.clip(-errs[i] * follow, -0.08, 0.08) + np.clip(self.walk[i], -0.012, 0.012)
+            drift = drift + (1.0 - g) * np.clip(-errs[i], -0.7, 0.7)            # aligned with the real iris while switching
+            if g > 0:
+                self._render_template(out, e, i, g, drift, tmpl=cur_tmpl[i])
+            info["eyes"].append(dict(o=e["o"].tolist(), err=errs[i].tolist(), shift_px=[g, 0.0], blink_fade=lids[i],
+                                     ear=e["ear"], W=e["W"], r=e["r"],
+                                     gate=dict(lid=lids[i], pose=pose_fade, en=ens[i], far=far, lock=self.lock[i],
+                                               ratio=ratios[i])))
+
     def reset(self):
         self.s = [np.zeros(2), np.zeros(2)]
         self.tg = [0.0, 0.0]
+        self.far = False
         self.gc = [None, None]
         self.nf = 0
         self.prev_ratio = [(1.0, 1.0), (1.0, 1.0)]
@@ -398,6 +453,10 @@ class EyeContactFilter(BaseFilter):
         pose_fade *= 1.0 - smoothstep(0.03, 0.09, outside)   # head turned past the captured pictures: real eyes
         out = frame.copy()
         info = dict(yaw=m["yaw"], pitch=m["pitch"], pose_fade=pose_fade, eyes=[])
+        if P["mode"] == "template" and self.tmpl[0] is not None and self.tmpl[1] is not None:
+            self._template_frame(out, m, cur_tmpl, cur_ear, cur_target, pose_fade, info)
+            self.info = info
+            return out
         for i, e in enumerate(m["eyes"]):
             oe = self.open_ear[i]
             oe = e["ear"] if oe is None else oe + (0.25 if e["ear"] > oe else 0.01) * (e["ear"] - oe)
@@ -406,47 +465,6 @@ class EyeContactFilter(BaseFilter):
 
             err = cur_target[i] - e["o"]                    # where the iris should move (eye-width units)
             en = float(np.linalg.norm(err))
-            if P["mode"] == "template" and self.tmpl[i] is not None:
-                # READING LOCK: anywhere inside the reading zone the eyes ARE the lens-gaze picture (no per-saccade
-                # fade in/out, which would flicker). Only far-off gaze (> ~0.3 eye widths) gives the real eyes back.
-                want = 1.0 - smoothstep(0.30, 0.45, en)
-                ref = cur_ear[i] if cur_ear[i] else oe                        # eye opening seen while the picture was captured
-                ratio = e["ear"] / max(ref, 1e-6)
-                lid_ok = smoothstep(0.78, 0.88, ratio)                       # squinting / half-closed eyes are left alone
-                lid_ok *= 1.0 - smoothstep(1.12, 1.22, ratio)                # eyes much WIDER than in the picture: leave real eyes
-                lid_ok *= self.move_ok                                       # fast head movement: leave real eyes
-                # lid starting to close (landmarks lag the real lid, so cut at once). Needs a real drop over 2 frames,
-                # not landmark wobble: earlier 1-frame rule fired on noise ~40 % of the time.
-                p1, p2 = self.prev_ratio[i]
-                if (p2 - ratio > 0.09) or (p1 - ratio > 0.06 and ratio < 0.85):
-                    self.lock[i] = 5
-                self.prev_ratio[i] = (ratio, p1)
-                if self.lock[i] > 0:
-                    self.lock[i] -= 1
-                    lid_ok = 0.0
-                    self.tg[i] = 0.0
-                if i == 0:
-                    self.nf += 1
-                want *= lid_ok * pose_fade * smoothstep(15, 30, self.nf)   # warm-up: learn the open-eye size first
-                g = self.tg[i]
-                g += (0.3 if want > g else 0.6) * (want - g)          # glide in ~6 frames, out ~3 (aligned, so no double eye)
-                self.tg[i] = g
-                self.walk[i] = 0.92 * self.walk[i] + np.random.normal(0, 0.0025, 2)   # slow random drift
-                if np.random.rand() < 0.03:
-                    self.walk[i] += np.random.normal(0, 0.006, 2)      # occasional micro-jump (~1-2 / s)
-                # strength 100% = dead centre (only a tiny random drift); lower strength lets a share of the real
-                # eye movement through. Strength never fades the picture itself, so there is never a double iris.
-                follow = (1.0 - self.intensity) * 0.6
-                drift = np.clip(-err * follow, -0.08, 0.08) + np.clip(self.walk[i], -0.012, 0.012)
-                # SMOOTH TRANSITION: while fading in/out, the picture's iris sits where the REAL iris is (so the
-                # cross-fade is between two aligned eyes = no double eye) and glides to the centre as it takes over.
-                drift = drift + (1.0 - g) * np.clip(-err, -0.3, 0.3)
-                if g > 0.02:
-                    self._render_template(out, e, i, g, drift, tmpl=cur_tmpl[i])
-                info["eyes"].append(dict(o=e["o"].tolist(), err=err.tolist(), shift_px=[g, 0.0],
-                                         blink_fade=blink_fade, ear=e["ear"], W=e["W"], r=e["r"],
-                                         gate=dict(lid=lid_ok, pose=pose_fade, en=en, lock=self.lock[i], ratio=ratio)))
-                continue
             gain = smoothstep(P["dead0"], P["dead1"], en) * (1.0 - smoothstep(0.22, 0.34, en))  # far-away gaze: pass real eyes (no glitch)
             if P["mode"] in ("synth", "paste"):
                 dv = -err                                   # real offset from the lens-gaze spot
