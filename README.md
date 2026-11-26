@@ -46,8 +46,8 @@ and ~10 % CPU on an Intel Core 7 350 laptop with 16 GB RAM. Slower laptops are n
 ## Install
 
 ```powershell
-git clone https://github.com/<your-account>/Steadeye.git
-cd Steadeye
+git clone https://github.com/fasx-h-dev/steadeye.git
+cd steadeye
 py -3.11 -m venv venv
 venv\Scripts\pip install -r requirements.txt
 ```
