@@ -33,7 +33,7 @@ TRIALS = int(sys.argv[4]) if len(sys.argv) > 4 else 1000
 FRAMES = int(sys.argv[5]) if len(sys.argv) > 5 else 20
 rng = np.random.default_rng(int(sys.argv[6]) if len(sys.argv) > 6 else 1)
 os.makedirs(out_dir, exist_ok=True)
-CLIPS = ["talk", "midtalk", "screen", "mid", "lens"]
+CLIPS = sys.argv[7].split(",") if len(sys.argv) > 7 else ["talk", "midtalk", "screen", "mid", "lens"]
 
 
 def frames(clip):

@@ -352,7 +352,9 @@ class EyeContactFilter(BaseFilter):
             err = cur_target[i] - e["o"]                          # where the iris should be (eye-width units)
             ref = cur_ear[i] if cur_ear[i] else oe                # eye opening seen while the picture was taken
             ratio = e["ear"] / max(ref, 1e-6)
-            lid = smoothstep(0.78, 0.88, ratio) * (1.0 - smoothstep(1.12, 1.22, ratio))   # squint / wide eyes
+            # squint / wide eyes. Wide limit 1.25-1.38 (was 1.12-1.22): on Faisal's own test clips the eyes were
+            # normally ~13% wider than in the capture clip, so the old limit switched off for no visible reason.
+            lid = smoothstep(0.78, 0.88, ratio) * (1.0 - smoothstep(1.25, 1.38, ratio))
             p1, p2 = self.prev_ratio[i]                           # lid starting to close: cut at once
             if (p2 - ratio > 0.09) or (p1 - ratio > 0.06 and ratio < 0.85):
                 self.lock[i] = 5
