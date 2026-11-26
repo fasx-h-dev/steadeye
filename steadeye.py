@@ -165,11 +165,18 @@ class CaptureDialog:
         except Exception:
             pass
 
+    # 3 quick pictures at different head angles, always looking at the dot (append=False starts a new set)
+    STEPS = [("Face the screen normally.", False),
+             ("Turn your head a little to the LEFT.\nKeep your eyes on the red dot.", True),
+             ("Turn your head a little to the RIGHT.\nKeep your eyes on the red dot.", True)]
+
     def intro(self):
         self.img.config(image="")
-        self.big.config(text="Take your eye picture")
+        self.step = 0
+        self.big.config(text="Take your eye pictures")
         self.small.config(text="Sit the way you will sit in the call.\n"
-                               "Press Start. On the high beep, look at the red dot for 4 seconds.\n"
+                               "You will take 3 quick pictures: head straight, a little left, a little right.\n"
+                               "Each time, look at the red dot on the high beep for 4 seconds.\n"
                                "The dot sits where the other person's face will be.\n\n"
                                "Nothing is recorded before you press Start. Nothing leaves this computer.")
         self._buttons(("Start", lambda: self.countdown(3), GREEN), ("Cancel", self.cancel, GREY))
@@ -197,16 +204,17 @@ class CaptureDialog:
     def countdown(self, n):
         self._buttons()
         self._show_dot()
+        text, append = self.STEPS[self.step]
         if n > 0:
-            self.big.config(text="%d" % n)
-            self.small.config(text="get ready to look at the red dot")
+            self.big.config(text="Picture %d of %d:  %d" % (self.step + 1, len(self.STEPS), n))
+            self.small.config(text=text)
             self._beep(880, 120)
             self.w.after(880, self.countdown, n - 1)
             return
         self.big.config(text="Look at the red dot now")
-        self.small.config(text="hold still...")
+        self.small.config(text=text.split("\n")[0] + "  Hold still...")
         self._beep(1400, 250)
-        self.p.start_calibration()
+        self.p.start_calibration(append=append)
         self.w.after(200, self.wait)
 
     def wait(self):
@@ -224,14 +232,25 @@ class CaptureDialog:
             self.small.config(text="Face the camera, keep your eyes open, and make sure the room is not dark.")
             self._buttons(("Try again", self.intro, BLUE), ("Cancel", self.cancel, GREY))
             return
-        t = [cv2.resize(np.clip(x, 0, 255).astype(np.uint8), (288, 144), interpolation=cv2.INTER_CUBIC)
-             for x in self.p.filter.tmpl]
-        both = np.hstack([t[0], np.full((144, 12, 3), 31, np.uint8), t[1]])
-        ph = ImageTk.PhotoImage(Image.fromarray(cv2.cvtColor(both, cv2.COLOR_BGR2RGB)))
+        self.step += 1
+        if self.step < len(self.STEPS):                     # next head angle
+            self.big.config(text="Good. Next picture...")
+            self.small.config(text=self.STEPS[self.step][0])
+            self.w.after(1500, self.countdown, 3)
+            return
+        bank = self.p.filter.bank
+        rows = []
+        for b in bank:                                      # one row per head angle: left eye | right eye
+            t = [cv2.resize(np.clip(x, 0, 255).astype(np.uint8), (192, 96), interpolation=cv2.INTER_CUBIC)
+                 for x in b["tmpl"]]
+            rows.append(np.hstack([t[0], np.full((96, 8, 3), 31, np.uint8), t[1]]))
+        sheet = np.vstack([np.vstack([r, np.full((6, r.shape[1], 3), 31, np.uint8)]) for r in rows])
+        ph = ImageTk.PhotoImage(Image.fromarray(cv2.cvtColor(sheet, cv2.COLOR_BGR2RGB)))
         self.img.config(image=ph)
         self.img.image = ph
-        self.big.config(text="Got it")
-        self.small.config(text="Eyes open and looking at the dot? Press Keep.\nBlinked or glare on glasses? Press Retake.")
+        self.big.config(text="Got all %d" % len(bank))
+        self.small.config(text="Eyes open in every row (straight, left, right)? Press Keep.\n"
+                               "Blinked or glare on glasses? Press Retake.")
         self._buttons(("Keep", self.keep, GREEN), ("Retake", self.intro, BLUE), ("Cancel", self.cancel, GREY))
 
     def _close(self):
@@ -414,6 +433,14 @@ def main():
             hint.config(text="Running. Ctrl+Alt+X turns it off", fg="#7ddc8f")
         info.config(text=f"{p.msg_cam}\n{p.msg_vcam}\nfps {p.fps:4.1f}  filter {p.ms:4.1f} ms  CPU {p.cpu:3.0f}%\n"
                          f"hotkeys {'OK' if hk['ok'] else 'FAILED (use the button)'}")
+        if not (p.t_cap.is_alive() and p.t_proc.is_alive()):
+            # a background thread died (logged in crash.log): exit with an error code so the
+            # run_steadeye.bat guard restarts us within ~2 s instead of leaving a frozen video
+            sys.stderr.write("[%s] camera/processing thread stopped - exiting for auto-restart\n" % time.strftime("%H:%M:%S"))
+            try:
+                p.stop()
+            finally:
+                os._exit(3)
         root.after(50, tick)
 
     def quit_():
@@ -430,5 +457,27 @@ def main():
     root.mainloop()
 
 
+def install_crash_logging():
+    """Write every crash to %LOCALAPPDATA%\\Steadeye\\crash.log so unknown crashes can be found and fixed.
+    Covers: Python errors in the main program, errors inside background threads (camera / processing),
+    and hard crashes inside native code (faulthandler)."""
+    import faulthandler
+    import traceback
+    log = open(app_info.CRASH_LOG, "a", encoding="utf-8", buffering=1)
+    log.write("\n=== %s started %s (pid %d) ===\n" % (app_info.NAME, time.strftime("%Y-%m-%d %H:%M:%S"), os.getpid()))
+    faulthandler.enable(file=log, all_threads=True)
+
+    def _log(kind, etype, value, tb):
+        log.write("[%s] %s\n" % (time.strftime("%H:%M:%S"), kind))
+        log.write("".join(traceback.format_exception(etype, value, tb)))
+
+    sys.excepthook = lambda t, v, tb: (_log("main error", t, v, tb), sys.__excepthook__(t, v, tb))
+    threading.excepthook = lambda a: _log("thread error in %s" % (a.thread.name if a.thread else "?"),
+                                          a.exc_type, a.exc_value, a.exc_traceback)
+    return log
+
+
 if __name__ == "__main__":
+    _crash_log = install_crash_logging()
     main()
+    _crash_log.write("=== closed normally %s ===\n" % time.strftime("%H:%M:%S"))

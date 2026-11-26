@@ -22,8 +22,9 @@ Steadeye runs on the normal processor (CPU) instead.
 
 1. **Face mesh.** Google's MediaPipe finds 478 points on your face 30 times a second, including
    your eyelids and irises.
-2. **One eye picture.** You look at a red dot (where the other person's face will be) for 4 seconds.
-   Steadeye saves a picture of your eyes looking there.
+2. **Three eye pictures.** You look at a red dot (where the other person's face will be) three times:
+   head straight, turned a little left, turned a little right. Steadeye saves your eyes looking there,
+   and while you talk it blends the pictures that match how your head is turned.
 3. **Swap inside the eyelids.** Every frame, that picture is fitted to your current eye position
    and drawn only inside your real eyelid opening. Your real eyelids, lashes, glasses and
    reflections stay real, so blinks look normal.
@@ -56,7 +57,7 @@ Then double-click **`run_steadeye.bat`**.
 
 ## Use
 
-1. In Steadeye click **Take eye picture**, press **Start**, and on the high beep look at the red dot for 4 seconds. Press **Keep**.
+1. In Steadeye click **Take eye picture**, press **Start**, and follow the 3 short steps (look at the red dot on each high beep). Press **Keep**.
 2. In your video app, choose the camera **OBS Virtual Camera**.
 3. Press the big button (or `Ctrl+Alt+G`) to turn it on.
 
@@ -74,7 +75,7 @@ Steadeye has no internet features at all.
 
 ## Limits (honest)
 
-- One eye picture can't match every head angle perfectly. Large head turns switch back to your real eyes.
+- Three pictures cover small head turns. Large head turns switch back to your real eyes.
 - Tested so far mainly on one person, with glasses, on one Intel laptop. Please report how it works for you.
 - Needs OBS Studio installed for now (its virtual camera). A built-in camera is planned.
 - Bright reflections on glasses and very dark rooms make it look less natural.
