@@ -32,6 +32,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+**VCamSample** (https://github.com/smourier/VCamSample), the basis of `camera/` (Steadeye Camera, the
+Windows 11 virtual camera). Copyright (c) 2024-2026 Simon Mourier, MIT License: the full text is in
+`camera/LICENSE-VCamSample.txt`. Changed files are marked at the top.
+
 ## Libraries installed separately (via `requirements.txt`, not included here)
 
 | Library | Used for | License |
