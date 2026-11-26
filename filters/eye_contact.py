@@ -192,7 +192,8 @@ class EyeContactFilter(BaseFilter):
                 for j in range(int(z["n"])):
                     self.bank.append(dict(yaw=float(z["yaw%d" % j]), tmpl=[z["a%d" % j], z["b%d" % j]],
                                           ear=[float(z["ra%d" % j]), float(z["rb%d" % j])],
-                                          target=[z["t%d" % j][0], z["t%d" % j][1]]))
+                                          target=[z["t%d" % j][0], z["t%d" % j][1]],
+                                          wr=float(z["wr%d" % j]) if ("wr%d" % j) in z.files else None))
             else:                                                  # old single-picture file
                 ear = [float(z["ra"]), float(z["rb"])] if "ra" in z.files else [None, None]
                 self.bank.append(dict(yaw=None, tmpl=[z["a"], z["b"]], ear=ear, target=None))
@@ -207,36 +208,47 @@ class EyeContactFilter(BaseFilter):
     def _save_bank(self, path):
         d = dict(n=len(self.bank))
         for j, b in enumerate(self.bank):
+            if b.get("wr") is not None:
+                d["wr%d" % j] = b["wr"]
             d.update({"a%d" % j: b["tmpl"][0], "b%d" % j: b["tmpl"][1], "ra%d" % j: b["ear"][0],
                       "rb%d" % j: b["ear"][1], "yaw%d" % j: b["yaw"] if b["yaw"] is not None else self.yaw_ref,
                       "t%d" % j: np.array(b["target"] if b["target"] is not None else self.target, np.float32)})
         np.savez(path, **d)
 
-    def _pose(self, yaw):
-        """Eye picture, eye-opening reference, gaze target and reference yaw for the current head turn.
-        Blends the two pictures whose head angles surround the current one (linear in yaw)."""
-        known = [b for b in self.bank if b["yaw"] is not None]
+    def _pose(self, yaw, wr=None):
+        """Eye picture, eye-opening reference, gaze target, reference yaw, and how far OUTSIDE the captured
+        head-turn range we are, for the current frame.
+
+        Pictures are matched by eye SHAPE when possible: wr = log(left eye width / right eye width).
+        Turning the head squashes one eye and widens the other, which is exactly what makes a picture from
+        another angle look wrong, so this matches better than the nose-based yaw (0.97 correlated on test clips).
+        Blends the two pictures that surround the current value; never extrapolates past the captured ones."""
+        use_wr = wr is not None and len(self.bank) >= 2 and all(b.get("wr") is not None for b in self.bank)
+        key = "wr" if use_wr else "yaw"
+        val = wr if use_wr else yaw
+        known = [b for b in self.bank if b.get(key) is not None]
         if len(known) < 2:
             b = self.bank[0]
             return (b["tmpl"], b["ear"], b["target"] if b["target"] is not None else self.target,
-                    b["yaw"] if b["yaw"] is not None else self.yaw_ref)
-        known = sorted(known, key=lambda b: b["yaw"])
-        if yaw <= known[0]["yaw"]:
+                    b["yaw"] if b["yaw"] is not None else self.yaw_ref, 0.0)
+        known = sorted(known, key=lambda b: b[key])
+        outside = max(0.0, known[0][key] - val, val - known[-1][key]) if use_wr else 0.0
+        if val <= known[0][key]:
             lo = hi = known[0]
-        elif yaw >= known[-1]["yaw"]:
+        elif val >= known[-1][key]:
             lo = hi = known[-1]
         else:
-            j = max(i for i, b in enumerate(known) if b["yaw"] <= yaw)
+            j = max(i for i, b in enumerate(known) if b[key] <= val)
             lo, hi = known[j], known[j + 1]
         if lo is hi:
-            return lo["tmpl"], lo["ear"], lo["target"], lo["yaw"]
-        w = (yaw - lo["yaw"]) / max(hi["yaw"] - lo["yaw"], 1e-6)
+            return lo["tmpl"], lo["ear"], lo["target"], lo["yaw"], outside
+        w = (val - lo[key]) / max(hi[key] - lo[key], 1e-6)
         mix = lambda a, b: a * (1 - w) + b * w                   # noqa: E731
         tm = [mix(lo["tmpl"][k], hi["tmpl"][k]) for k in (0, 1)]
         ear = [mix(lo["ear"][k], hi["ear"][k]) for k in (0, 1)]
         tg = [mix(np.asarray(lo["target"][k]), np.asarray(hi["target"][k])) for k in (0, 1)]
         near = lo if w < 0.5 else hi
-        return tm, ear, tg, near["yaw"]
+        return tm, ear, tg, near["yaw"], outside
 
     def template_sample(self, frame, m):
         """Collect one lens-gaze sample (call while the user looks at the lens)."""
@@ -246,7 +258,7 @@ class EyeContactFilter(BaseFilter):
             patch = cv2.warpAffine(frame, A, (self.CW, self.CH), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
             self._tsamples[k].append((e["ear"], patch.astype(np.float32)))
 
-    def finish_template(self, path, append=False, yaw=None, target=None):
+    def finish_template(self, path, append=False, yaw=None, target=None, wr=None):
         """Turn the collected samples into one eye picture. append=False starts a new set (head straight);
         append=True adds another head angle to the set. Saves the whole set to `path`."""
         ok = True
@@ -269,7 +281,7 @@ class EyeContactFilter(BaseFilter):
             tm[k] = t.astype(np.float32)
         self._tsamples = [[], []]
         if ok:
-            entry = dict(yaw=yaw, tmpl=tm, ear=ear,
+            entry = dict(yaw=yaw, wr=wr, tmpl=tm, ear=ear,
                          target=[np.asarray(x, np.float32) for x in target] if target is not None else None)
             if append and getattr(self, "bank", None):
                 self.bank.append(entry)
@@ -351,11 +363,13 @@ class EyeContactFilter(BaseFilter):
         ratio = float(np.mean([e["r"] / e["W"] for e in m["eyes"]])) * P["iris_scale"]   # same iris size in both eyes
         for e in m["eyes"]:
             e["r"] = ratio * e["W"]
+        wr_now = float(np.log(m["eyes"][0]["W"] / max(m["eyes"][1]["W"], 1e-6)))
         if P["mode"] == "template" and getattr(self, "bank", None):
-            cur_tmpl, cur_ear, cur_target, cur_yaw = self._pose(m["yaw"])   # picture for this head angle
+            cur_tmpl, cur_ear, cur_target, cur_yaw, outside = self._pose(m["yaw"], wr_now)   # picture for this head turn
         else:
-            cur_tmpl, cur_ear, cur_target, cur_yaw = self.tmpl, self.ear_ref, self.target, self.yaw_ref
+            cur_tmpl, cur_ear, cur_target, cur_yaw, outside = self.tmpl, self.ear_ref, self.target, self.yaw_ref, 0.0
         pose_fade = 1.0 - smoothstep(P["yaw0"], P["yaw1"], abs(m["yaw"] - cur_yaw))
+        pose_fade *= 1.0 - smoothstep(0.03, 0.09, outside)   # head turned past the captured pictures: real eyes
         out = frame.copy()
         info = dict(yaw=m["yaw"], pitch=m["pitch"], pose_fade=pose_fade, eyes=[])
         for i, e in enumerate(m["eyes"]):

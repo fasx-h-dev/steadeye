@@ -29,10 +29,20 @@ except Exception:
     pass
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import app_info  # noqa: E402
+
+# Windowless .exe: Windows gives the app no console, so sys.stdout/sys.stderr are None and any library
+# that prints (logging, warnings) breaks. Send everything to the log file instead, before other imports.
+if sys.stdout is None or sys.stderr is None:
+    _boot_log = open(app_info.CRASH_LOG, "a", encoding="utf-8", buffering=1)
+    sys.stdout = sys.stdout or _boot_log
+    sys.stderr = sys.stderr or _boot_log
+print("[%s] %s %s booting (frozen=%s)" % (time.strftime("%Y-%m-%d %H:%M:%S"), app_info.NAME, app_info.VERSION,
+                                          getattr(sys, "frozen", False)))
+
 import cv2  # noqa: E402
 from PIL import Image, ImageTk  # noqa: E402
 
-import app_info  # noqa: E402
 from eyecam import Pipeline  # noqa: E402
 
 MOD = 0x0002 | 0x0001 | 0x4000  # ctrl+alt, no auto-repeat
@@ -170,9 +180,28 @@ class CaptureDialog:
              ("Turn your head a little to the LEFT.\nKeep your eyes on the red dot.", True),
              ("Turn your head a little to the RIGHT.\nKeep your eyes on the red dot.", True)]
 
+    def _check_turns(self):
+        """Left/right pictures must be turned a little, about equally, in opposite directions.
+        Uses eye shape (log of left/right eye width): uneven turns made one eye look wrong in testing."""
+        s0, sl, sr = self.shapes.get(0), self.shapes.get(1), self.shapes.get(2)
+        if None in (s0, sl, sr):
+            return None
+        dl, dr = sl - s0, sr - s0
+        if dl * dr >= 0:
+            return "Both side pictures were turned the same way. Turn LEFT for the first one, RIGHT for the second."
+        small, big = sorted((abs(dl), abs(dr)))
+        if small < 0.03:
+            return "One turn was too small. Turn your head a little more (about the same both ways)."
+        if big > 0.22:
+            return "One turn was too far. Turn just a little, about the same amount both ways."
+        if big / small > 2.2:
+            return "You turned much more one way than the other. Try to turn about the same amount both ways."
+        return None
+
     def intro(self):
         self.img.config(image="")
         self.step = 0
+        self.shapes = {}
         self.big.config(text="Take your eye pictures")
         self.small.config(text="Sit the way you will sit in the call.\n"
                                "You will take 3 quick pictures: head straight, a little left, a little right.\n"
@@ -232,6 +261,17 @@ class CaptureDialog:
             self.small.config(text="Face the camera, keep your eyes open, and make sure the room is not dark.")
             self._buttons(("Try again", self.intro, BLUE), ("Cancel", self.cancel, GREY))
             return
+        self.shapes[self.step] = getattr(self.p, "last_capture_wr", None)
+        if self.step == 2:                                  # both side pictures done: were the turns even?
+            problem = self._check_turns()
+            if problem:
+                self.p.filter.bank = self.p.filter.bank[:1]     # keep the straight picture, redo the sides
+                self.p.filter._save_bank(self.tp)
+                self.big.config(text="Let's redo the side pictures")
+                self.small.config(text=problem)
+                self.step = 1
+                self._buttons(("Redo sides", lambda: self.countdown(3), BLUE), ("Cancel", self.cancel, GREY))
+                return
         self.step += 1
         if self.step < len(self.STEPS):                     # next head angle
             self.big.config(text="Good. Next picture...")
@@ -412,6 +452,8 @@ def main():
     place_right()
     root.after(400, place_right)
 
+    last_msg = {}
+
     def tick():
         while events:
             ev = events.pop(0)
@@ -422,6 +464,10 @@ def main():
             ph = ImageTk.PhotoImage(Image.fromarray(cv2.cvtColor(cv2.resize(f, (304, 171)), cv2.COLOR_BGR2RGB)))
             prev.configure(image=ph)
             prev.image = ph
+        for key, msg in (("cam", p.msg_cam), ("vcam", p.msg_vcam)):   # log every status change (camera problems)
+            if last_msg.get(key) != msg:
+                last_msg[key] = msg
+                print("[%s] %s: %s" % (time.strftime("%H:%M:%S"), key, msg))
         have = p.filter.tmpl[0] is not None
         if not have:
             hint.config(text="First, take your eye picture", fg=AMBER)
@@ -436,7 +482,12 @@ def main():
         if not (p.t_cap.is_alive() and p.t_proc.is_alive()):
             # a background thread died (logged in crash.log): exit with an error code so the
             # run_steadeye.bat guard restarts us within ~2 s instead of leaving a frozen video
-            sys.stderr.write("[%s] camera/processing thread stopped - exiting for auto-restart\n" % time.strftime("%H:%M:%S"))
+            msg = "[%s] camera/processing thread stopped - exiting for auto-restart\n" % time.strftime("%H:%M:%S")
+            try:
+                with open(app_info.CRASH_LOG, "a", encoding="utf-8") as f:
+                    f.write(msg)
+            except Exception:
+                pass
             try:
                 p.stop()
             finally:

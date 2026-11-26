@@ -28,9 +28,10 @@ def build(f, frames, yaw_offset, append):
             m = measure(lm); ss.append(m); f.template_sample(fr, m)
     tg = [np.median([s["eyes"][k]["o"] for s in ss], axis=0) for k in (0, 1)]
     yaw = float(np.median([s["yaw"] for s in ss])) + yaw_offset
+    wr = float(np.median([np.log(s["eyes"][0]["W"] / s["eyes"][1]["W"]) for s in ss])) + yaw_offset * 1.5
     if not append:
         f.target, f.yaw_ref = tg, yaw
-    assert f.finish_template(tmp, append=append, yaw=yaw, target=tg)
+    assert f.finish_template(tmp, append=append, yaw=yaw, target=tg, wr=wr)
 
 
 lens = sorted(glob.glob(os.path.join(root, dot_clip, "*.jpg")))

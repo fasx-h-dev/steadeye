@@ -237,13 +237,15 @@ class Pipeline:
         g = [r for r in ok if all(r["eyes"][k]["ear"] >= 0.85 * mx[k] for k in (0, 1))]
         tg = [np.median([r["eyes"][k]["o"] for r in g], axis=0) for k in (0, 1)]
         yaw = float(np.median([r["yaw"] for r in g]))
+        wr = float(np.median([np.log(r["eyes"][0]["W"] / max(r["eyes"][1]["W"], 1e-6)) for r in g]))   # eye-shape turn
         append = getattr(self, "calib_append", False)
         if not append:                            # head-straight picture = the reference for everything else
             json.dump(dict(target=[t.tolist() for t in tg], yaw_ref=yaw), open(CALIB, "w"))
             self.filter.target, self.filter.yaw_ref = tg, yaw
         self.filter.reset()
-        tok = self.filter.finish_template(EYE_PICTURE, append=append, yaw=yaw, target=tg)
+        tok = self.filter.finish_template(EYE_PICTURE, append=append, yaw=yaw, target=tg, wr=wr)
         self.last_capture_yaw = yaw
+        self.last_capture_wr = wr
         self.msg_filter = "calibration saved" + (" + eye picture saved" if tok else " (eye picture failed)")
         self.calib_result = bool(tok)             # read by the capture window (msg_filter gets overwritten next frame)
         return frame

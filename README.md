@@ -110,7 +110,7 @@ Third-party credits: [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 "Steadeye" is the name of this project by Faisal Alfatehi. If you publish your own changed version,
 please give it a different name and link back here.
 
-**Companies:** a commercial license (for use in closed-source products) may be available. Open an issue to get in touch.
+**Companies:** a commercial license (for use in closed-source products) may be available later. See [`COMMERCIAL.md`](COMMERCIAL.md).
 
 ## Contributing
 
