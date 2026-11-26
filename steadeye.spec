@@ -5,16 +5,15 @@ from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs
 
 datas = collect_data_files("mediapipe")          # face-mesh model files
 datas += [("LICENSE", "."), ("THIRD_PARTY_NOTICES.md", "."), ("README.md", "."), ("assets/steadeye.ico", "assets")]
-binaries = collect_dynamic_libs("mediapipe") + collect_dynamic_libs("pyvirtualcam")
-# Steadeye Camera (build camera/VCamSample.sln first): helper exe + camera DLL, in <app>\camera
-binaries += [("camera/x64/Release/VCamSample.exe", "camera"), ("camera/x64/Release/VCamSampleSource.dll", "camera")]
+binaries = collect_dynamic_libs("mediapipe")
+binaries += [("camera_ds/dist/bin/x64/softcam.dll", "camera_ds")]   # Steadeye Camera (build camera_ds/softcam.sln first)
 
 a = Analysis(
     ["steadeye.py"],
     pathex=["."],
     binaries=binaries,
     datas=datas,
-    hiddenimports=["filters.eye_contact", "filters.base", "core.camera_manager", "pyvirtualcam",
+    hiddenimports=["filters.eye_contact", "filters.base", "core.camera_manager", "camera_out",
                    "pygrabber.dshow_graph", "comtypes"],
     excludes=["jax", "jaxlib", "IPython", "tkinter.test"],   # matplotlib/scipy: mediapipe imports them
     noarchive=False,

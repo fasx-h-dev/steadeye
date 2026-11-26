@@ -5,7 +5,7 @@
 # GNU General Public License as published by the Free Software Foundation; either version 2 of the
 # License, or (at your option) any later version. This program is distributed WITHOUT ANY WARRANTY.
 # See the LICENSE file for details.
-"""Camera pipeline: webcam -> eye-contact filter -> OBS Virtual Camera, with safety nets.
+"""Camera pipeline: webcam -> eye-contact filter -> Steadeye Camera (virtual webcam), with safety nets.
 
 Safety nets
   * camera busy        -> clear message, keeps retrying
@@ -30,7 +30,6 @@ os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "3")
 import app_info
 from core.camera_manager import CameraManager
 from filters.eye_contact import EyeContactFilter, GazeMeter, measure
-import pyvirtualcam
 from camera_out import SteadeyeCameraOut
 
 W, H, FPS = 1280, 720, 30
@@ -41,7 +40,8 @@ EYE_PICTURE = app_info.EYE_PICTURE
 def pick_camera():
     cams = CameraManager.get_available_cameras()
     for idx, name in cams:
-        if not any(k in name.lower() for k in ("obs", "virtual", "droidcam", "ir ")):
+        # never use a virtual camera as input - especially our own "Steadeye Camera" (would be a feedback loop)
+        if not any(k in name.lower() for k in ("steadeye", "obs", "virtual", "droidcam", "softcam", "ir ")):
             return idx, name
     return None, None
 
@@ -69,9 +69,6 @@ class Pipeline:
         self.light_hint = ""          # lighting advice for the window (see _light_check)
         self.lowpower = 0             # >0 = weak-laptop mode active (face analysis width in pixels)
         self.cam_name = ""
-        self.vcam = None
-        self.vcam_retry_at = 0.0
-        self.obs_msg = "OBS Virtual Camera: starting"
         self.scam = SteadeyeCameraOut()
         self.sent = 0
         self.t_cap = threading.Thread(target=self._capture, daemon=True)
@@ -152,34 +149,15 @@ class Pipeline:
 
     # ------------------------------------------------------------ vcam
     def _vcam_send(self, frame):
-        """Send the frame to BOTH outputs: Steadeye Camera (our own, Windows 11) and the OBS Virtual Camera
-        (if OBS is installed). Either one failing never blocks the other or the video loop."""
+        """Send the frame to Steadeye Camera (our own virtual webcam, Windows 10/11, no OBS)."""
         if frame.shape[1] != W or frame.shape[0] != H:
             frame = cv2.resize(frame, (W, H))
         try:
             self.scam.send(frame)
+            self.sent += 1
         except Exception as e:
             self.scam.status = "Steadeye Camera error: %s" % str(e)[:50]
-        if self.vcam is None and time.time() >= self.vcam_retry_at:
-            try:
-                self.vcam = pyvirtualcam.Camera(width=W, height=H, fps=FPS, fmt=pyvirtualcam.PixelFormat.BGR)
-                self.obs_msg = f"OBS Virtual Camera ON: {self.vcam.device}"
-            except Exception as e:
-                self.obs_msg = f"OBS Virtual Camera not available ({str(e)[:40]})"
-                self.vcam_retry_at = time.time() + 5          # retry later, never stall the video
-        if self.vcam is not None:
-            try:
-                self.vcam.send(frame)
-                self.sent += 1
-            except Exception as e:
-                self.obs_msg = f"OBS Virtual Camera send failed: {str(e)[:40]} (retrying)"
-                try:
-                    self.vcam.close()
-                except Exception:
-                    pass
-                self.vcam = None
-                self.vcam_retry_at = time.time() + 2
-        self.msg_vcam = self.scam.status + " | " + self.obs_msg
+        self.msg_vcam = self.scam.status
 
     # ------------------------------------------------------------ main loop
     def _process(self):
@@ -315,11 +293,6 @@ class Pipeline:
         self.t_cap.join(timeout=3)
         self.t_proc.join(timeout=3)
         self.scam.stop()
-        if self.vcam is not None:
-            try:
-                self.vcam.close()
-            except Exception:
-                pass
 
 
 def run_gui():

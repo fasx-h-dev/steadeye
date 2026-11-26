@@ -32,23 +32,21 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-**VCamSample** (https://github.com/smourier/VCamSample), the basis of `camera/` (Steadeye Camera, the
-Windows 11 virtual camera). Copyright (c) 2024-2026 Simon Mourier, MIT License: the full text is in
-`camera/LICENSE-VCamSample.txt`. Changed files are marked at the top.
+**Softcam** (https://github.com/tshino/softcam), the basis of `camera_ds/` (Steadeye Camera, the virtual
+webcam). Copyright (c) 2020 tshino, MIT License: the full text is in `camera_ds/LICENSE-softcam.txt`.
+Changed files are marked at the top. Softcam includes Microsoft's DirectShow Base Classes
+(`camera_ds/src/baseclasses`, from the Windows Samples), also MIT licensed by Microsoft.
 
 ## Libraries installed separately (via `requirements.txt`, not included here)
 
 | Library | Used for | License |
 |---|---|---|
-| pyvirtualcam | sending video to the OBS Virtual Camera | GPL-2.0 |
 | MediaPipe (Google) | face mesh: 478 face points, iris | Apache-2.0 |
 | OpenCV (opencv-python) | image processing | Apache-2.0 |
 | NumPy | maths on images | BSD-3-Clause |
 | Pillow | showing images in the window | MIT-CMU (HPND) |
 | pygrabber | listing cameras | MIT |
 | comtypes | Windows camera access | MIT |
-| OBS Studio (separate install) | provides the "OBS Virtual Camera" device | GPL-2.0 |
 
-Note for a future commercial license: pyvirtualcam is GPL, so it must be replaced with a
-permissively licensed virtual-camera component before Steadeye can be offered under any
-non-GPL (commercial) license.
+No GPL third-party code is used by Steadeye (all parts above are MIT, BSD, Apache or HPND), so a
+commercial license is possible for Steadeye's own code. OBS Studio is no longer needed.

@@ -17,8 +17,8 @@ try:
 except Exception:
     traceback.print_exc()
 try:
-    import pyvirtualcam
-    print("pyvirtualcam:", pyvirtualcam.__version__)
+    import camera_out
+    print("Steadeye Camera DLL:", camera_out.find_dll())
 except Exception:
     traceback.print_exc()
 try:

@@ -1,9 +1,9 @@
 ; Inno Setup recipe for Steadeye's Windows installer.
-; Build: build camera/VCamSample.sln (Release x64), then the app with PyInstaller (dist\Steadeye), then:
-;   ISCC.exe installer.iss
+; Build: build camera_ds/softcam.sln (Release, x64 AND Win32), then the app with PyInstaller (dist\Steadeye),
+; then:  ISCC.exe installer.iss
 ; Result: ..\installer\Steadeye-Setup-<version>.exe
-; Needs admin once (like most camera apps): it installs Steadeye Camera, the built-in virtual camera, which
-; Windows only allows for the whole computer. Installs into Program Files.
+; Needs admin once (like most camera apps): it installs Steadeye Camera, Steadeye's own virtual webcam
+; (Windows 10 and 11), which Windows only allows for the whole computer. Installs into Program Files.
 
 #define AppName "Steadeye"
 #define AppVersion "1.0.0"
@@ -32,7 +32,6 @@ SolidCompression=yes
 WizardStyle=modern
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-; Steadeye Camera needs Windows 11 (build 22000+); on Windows 10 the app still works with OBS Virtual Camera
 MinVersion=10.0
 
 [Languages]
@@ -44,16 +43,22 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 Source: "..\dist\Steadeye\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
-; Steadeye Camera: helper next to the app, camera code in ProgramData (readable by the Windows camera service)
-Source: "camera\x64\Release\VCamSample.exe"; DestDir: "{app}\camera"; DestName: "SteadeyeCamera.exe"; Flags: ignoreversion
-Source: "camera\x64\Release\VCamSampleSource.dll"; DestDir: "{commonappdata}\Steadeye\camera"; DestName: "SteadeyeCameraSource.dll"; Flags: ignoreversion regserver 64bit restartreplace uninsrestartdelete; OnlyBelowVersion: 0; MinVersion: 10.0.22000
+; Steadeye Camera (based on Softcam, MIT): 64-bit and 32-bit, so every video app can see it
+Source: "camera_ds\dist\bin\x64\softcam.dll"; DestDir: "{commonappdata}\Steadeye\camera_ds\x64"; Flags: ignoreversion regserver 64bit restartreplace uninsrestartdelete
+Source: "camera_ds\dist\bin\Win32\softcam.dll"; DestDir: "{commonappdata}\Steadeye\camera_ds\x86"; Flags: ignoreversion regserver 32bit restartreplace uninsrestartdelete
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\Steadeye.exe"
 Name: "{group}\{cm:UninstallProgram,{#AppName}}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\Steadeye.exe"; Tasks: desktopicon
 
+[InstallDelete]
+; old Windows-11-only prototype helper from earlier test builds
+Type: filesandordirs; Name: "{app}\camera"
+
 [Run]
+; remove the old prototype camera registration if an earlier test build left it behind
+Filename: "{sys}\regsvr32.exe"; Parameters: "/s /u ""{commonappdata}\Steadeye\camera\SteadeyeCameraSource.dll"""; Flags: runhidden skipifdoesntexist; Check: FileExists(ExpandConstant('{commonappdata}\Steadeye\camera\SteadeyeCameraSource.dll'))
 ; start as the normal user (not as admin)
 Filename: "{app}\Steadeye.exe"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent runasoriginaluser
 

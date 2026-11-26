@@ -20,8 +20,11 @@ teleprompter.txt
 # build output
 build/
 dist/
-camera/x64/
-camera/packages/
-camera/**/x64/
-camera/.vs/
+camera_ds/dist/
+camera_ds/x64/
+camera_ds/Win32/
+camera_ds/**/x64/
+camera_ds/**/Win32/
+camera_ds/**/Release/
+camera_ds/.vs/
 *.user

@@ -18,8 +18,8 @@ on), and it does not transfer ownership of Steadeye.
 
 ## Status
 
-Commercial licenses are not offered yet. One third-party part (the virtual-camera library
-`pyvirtualcam`, GPL) must first be replaced by code the author owns. If your company is interested,
-open an issue titled "Commercial license" and the author will get back to you.
+Steadeye no longer uses any GPL third-party code (the virtual camera is Steadeye's own, based on the MIT
+"Softcam" library), so commercial licenses are technically possible. They are not offered yet. If your
+company is interested, open an issue titled "Commercial license" and the author will get back to you.
 
 Copyright (C) 2026 Faisal Alfatehi.

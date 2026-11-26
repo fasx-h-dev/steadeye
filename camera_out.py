@@ -5,64 +5,46 @@
 # GNU General Public License as published by the Free Software Foundation; either version 2 of the
 # License, or (at your option) any later version. This program is distributed WITHOUT ANY WARRANTY.
 # See the LICENSE file for details.
-"""Sends Steadeye's video to "Steadeye Camera" (our own Windows 11 virtual camera, see camera/).
+"""Sends Steadeye's video to "Steadeye Camera", our own virtual webcam (Windows 10 and 11).
 
-How it works:
-  * SteadeyeCamera.exe (hidden helper) registers the camera with Windows while Steadeye runs.
-    It quits by itself when Steadeye exits or crashes.
-  * When an app (Teams, Zoom, Camera) opens the camera, Windows loads our camera code, which creates a
-    shared memory block "Global\\SteadeyeCameraFrame". This class writes each finished frame into it.
-  * Needs a one-time setup with admin rights (registers the camera DLL): see camera/install_camera.ps1.
-No GPL third-party code is used here, so this path can also be offered under a commercial license.
+Steadeye Camera is camera_ds/ (based on Softcam, MIT): a DirectShow camera that Teams, Zoom, Meet in
+Chrome/Edge, Discord etc. list like a normal webcam. The camera DLL is registered once at install time
+(needs admin); after that this module creates the camera while Steadeye runs and streams frames into it.
+No OBS and no GPL code are involved.
 """
 import ctypes
-import ctypes.wintypes as wt
 import os
-import subprocess
 import sys
-import time
 import winreg
 
 import cv2
 import numpy as np
 
-NAME = "Global\\SteadeyeCameraFrame"
-QUIT_EVENT = "Local\\SteadeyeCameraQuit"
-CLSID = "{1DBC040B-018C-4929-B0B1-9000E41D94D5}"
-W, H, HEADER = 1280, 720, 64
-SIZE = HEADER + W * H * 4
-MAGIC = 0x59455453                      # 'STEY'
-
-k32 = ctypes.WinDLL("kernel32", use_last_error=True)
-k32.OpenFileMappingW.restype = wt.HANDLE
-k32.OpenFileMappingW.argtypes = [wt.DWORD, wt.BOOL, wt.LPCWSTR]
-k32.MapViewOfFile.restype = ctypes.c_void_p
-k32.MapViewOfFile.argtypes = [wt.HANDLE, wt.DWORD, wt.DWORD, wt.DWORD, ctypes.c_size_t]
-k32.UnmapViewOfFile.argtypes = [ctypes.c_void_p]
-k32.OpenEventW.restype = wt.HANDLE
-k32.OpenEventW.argtypes = [wt.DWORD, wt.BOOL, wt.LPCWSTR]
-FILE_MAP_WRITE = 0x0002
-EVENT_MODIFY_STATE = 0x0002
+CLSID = "{D05045D5-26FD-46B7-9736-6D276CC9F087}"
+W, H, FPS = 1280, 720, 30.0
 
 
-def camera_registered():
-    """True if the one-time camera setup (admin) was done."""
+def registered_dll():
+    """Path of the registered 64-bit Steadeye Camera DLL, or None if setup was not done."""
     try:
-        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"Software\Classes\CLSID\%s\InprocServer32" % CLSID) as k:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"Software\Classes\CLSID\%s\InprocServer32" % CLSID,
+                            0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as k:
             path = winreg.QueryValueEx(k, None)[0]
-        return os.path.exists(path)
+        return path if os.path.exists(path) else None
     except OSError:
-        return False
+        return None
 
 
-def host_exe():
-    """Where SteadeyeCamera.exe is: next to the packaged app, or the developer build folder."""
-    bases = [os.path.dirname(sys.executable), getattr(sys, "_MEIPASS", "")] if getattr(sys, "frozen", False) \
-        else [os.path.dirname(os.path.abspath(__file__))]
+def find_dll():
+    """The DLL to load: the registered one (installed app) or the developer build."""
+    dll = registered_dll()
+    if dll:
+        return dll
+    here = os.path.dirname(os.path.abspath(__file__))
+    bases = [getattr(sys, "_MEIPASS", ""), os.path.dirname(sys.executable), here]
     for base in filter(None, bases):
-        for p in (os.path.join(base, "camera", "SteadeyeCamera.exe"),          # installed (installer.iss)
-                  os.path.join(base, "camera", "VCamSample.exe"),              # packaged folder (_internal)
-                  os.path.join(base, "camera", "x64", "Release", "VCamSample.exe")):   # developer build
+        for p in (os.path.join(base, "camera_ds", "softcam.dll"),
+                  os.path.join(base, "camera_ds", "dist", "bin", "x64", "softcam.dll")):
             if os.path.exists(p):
                 return p
     return None
@@ -70,79 +52,45 @@ def host_exe():
 
 class SteadeyeCameraOut:
     def __init__(self):
-        self.proc = None
-        self.map = None
-        self.view = None
-        self.pixels = None
-        self.header = None
-        self.seq = 0
-        self.last_try = 0.0
-        self.status = "Steadeye Camera: not set up (optional)"
+        self.lib = None
+        self.cam = None
+        self.status = "Steadeye Camera: starting"
 
     def start(self):
-        if not camera_registered():
-            self.status = "Steadeye Camera: not set up (one-time setup needed)"
-            return
-        exe = host_exe()
-        if exe is None:
-            self.status = "Steadeye Camera: helper missing"
+        if registered_dll() is None:
+            self.status = "Steadeye Camera: not installed (run the Steadeye installer)"
             return
         try:
-            self.proc = subprocess.Popen([exe, "--parent", str(os.getpid())], creationflags=0x08000000)  # no window
-            self.status = "Steadeye Camera: ready (waiting for an app to use it)"
+            self.lib = ctypes.CDLL(find_dll())
+            self.lib.scCreateCamera.restype = ctypes.c_void_p
+            self.lib.scCreateCamera.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_float]
+            self.lib.scSendFrame.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+            self.lib.scDeleteCamera.argtypes = [ctypes.c_void_p]
+            self.lib.scIsConnected.restype = ctypes.c_bool
+            self.lib.scIsConnected.argtypes = [ctypes.c_void_p]
+            # framerate 0 = send each frame as soon as it is ready (our camera already paces at ~30 fps)
+            self.cam = self.lib.scCreateCamera(W, H, 0.0)
+            self.status = ("Steadeye Camera: ready" if self.cam else
+                           "Steadeye Camera: already in use by another Steadeye")
         except OSError as e:
-            self.status = "Steadeye Camera: could not start (%s)" % e
-
-    def _open(self):
-        now = time.time()
-        if self.view is not None or now - self.last_try < 1.0:
-            return self.view is not None
-        self.last_try = now
-        h = k32.OpenFileMappingW(FILE_MAP_WRITE, False, NAME)
-        if not h:
-            return False                                   # no app is using the camera right now
-        v = k32.MapViewOfFile(h, FILE_MAP_WRITE, 0, 0, SIZE)
-        if not v:
-            k32.CloseHandle(h)
-            return False
-        self.map, self.view = h, v
-        buf = (ctypes.c_ubyte * SIZE).from_address(v)
-        arr = np.frombuffer(buf, np.uint8)
-        self.header = arr[:HEADER]
-        self.pixels = arr[HEADER:].reshape(H, W, 4)
-        return True
+            self.status = "Steadeye Camera: could not load (%s)" % str(e)[:40]
 
     def send(self, frame_bgr):
-        """Write one frame (any size BGR). Cheap no-op when no app is using Steadeye Camera."""
-        if self.proc is None or not self._open():
-            return
-        if self.proc.poll() is not None:                   # helper ended: camera is gone
-            self.status = "Steadeye Camera: helper stopped"
+        """Send one BGR frame (any size). Cheap when no app is watching."""
+        if not self.cam:
             return
         if frame_bgr.shape[1] != W or frame_bgr.shape[0] != H:
             frame_bgr = cv2.resize(frame_bgr, (W, H))
-        cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2BGRA, dst=self.pixels)
-        hdr = self.header.view(np.uint32)
-        hdr[0], hdr[1], hdr[2], hdr[3] = MAGIC, W, H, W * 4
-        self.seq += 1
-        self.header[24:32].view(np.uint64)[0] = int(time.monotonic() * 1000)
-        self.header[16:24].view(np.int64)[0] = self.seq      # written last: tells the camera "new frame"
-        self.status = "Steadeye Camera: ON (sending video)"
+        # BGR, top-down (Softcam handles the DirectShow bottom-up layout itself - verified by
+        # tools/test_steadeye_camera.py: an extra flip here made the picture upside down)
+        buf = np.ascontiguousarray(frame_bgr)
+        self.lib.scSendFrame(self.cam, buf.ctypes.data)
+        self.status = "Steadeye Camera: ON (in use)" if self.lib.scIsConnected(self.cam) else "Steadeye Camera: ready"
 
     def stop(self):
-        try:
-            ev = k32.OpenEventW(EVENT_MODIFY_STATE, False, QUIT_EVENT)
-            if ev:
-                k32.SetEvent(ev)
-                k32.CloseHandle(ev)
-        except Exception:
-            pass
-        if self.proc is not None:
+        if self.cam:
             try:
-                self.proc.wait(timeout=3)
+                self.lib.scDeleteCamera(self.cam)
             except Exception:
-                self.proc.kill()
-        if self.view:
-            k32.UnmapViewOfFile(self.view)
-            k32.CloseHandle(self.map)
-            self.view = self.map = None
+                pass
+            self.cam = None

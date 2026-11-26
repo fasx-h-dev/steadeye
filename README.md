@@ -57,9 +57,7 @@ It starts **OFF** (normal camera) every time, and `Ctrl+Alt+X` turns it off inst
 
 ## Requirements
 
-- **Windows 11**: Steadeye has its own built-in virtual camera, **Steadeye Camera**. Nothing else to install.
-- Windows 10: install [OBS Studio](https://obsproject.com/) and pick **OBS Virtual Camera** in your video app
-  (Windows 10 doesn't support built-in virtual cameras).
+- **Windows 10 or 11**. Steadeye has its own virtual webcam, **Steadeye Camera**. Nothing else to install (no OBS).
 - A webcam
 
 No NVIDIA graphics card or special AI chip is needed. Measured so far: about 30 fps, 18 ms per frame
@@ -84,7 +82,7 @@ Then double-click **`run_steadeye.bat`**.
 ## Use
 
 1. In Steadeye click **Take eye picture**, press **Start**, and follow the 3 short steps (look at the red dot on each high beep). Press **Keep**.
-2. In your video app, choose the camera **Steadeye Camera** (Windows 11) or **OBS Virtual Camera** (Windows 10).
+2. In your video app (Teams, Zoom, Google Meet, Discord...), choose the camera **Steadeye Camera**.
 3. Press the big button (or `Ctrl+Alt+G`) to turn it on.
 
 | Hotkey | Action |
