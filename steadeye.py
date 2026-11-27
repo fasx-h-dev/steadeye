@@ -519,9 +519,7 @@ def main():
         a.title(tr("about_title"))
         a.configure(bg=CARD)
         a.attributes("-topmost", True)
-        body = (f"{app_info.NAME} {app_info.VERSION}\nCopyright (C) 2026 {app_info.AUTHOR}\n\n" + tr("about_body") +
-                "\n\nFree software: you may share and change it under the GNU GPL, version 2 or later.\n"
-                "It comes with ABSOLUTELY NO WARRANTY. See the LICENSE file.\n\n" + app_info.DATA_DIR)
+        body = f"{app_info.NAME} {app_info.VERSION}\n\n" + tr("about_body")
         tk.Label(a, text=body, font=(FONT, 10), fg=FG, bg=CARD, justify="right" if rtl() else "left").pack(padx=20, pady=(16, 8))
         flat_button(a, tr("b_ok"), a.destroy, BLUE, size=10).pack(pady=(0, 16))
 
