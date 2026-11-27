@@ -309,13 +309,21 @@ class EyeContactFilter(BaseFilter):
         sel = M > 0.5
         if sel.sum() < 8:
             return
-        # Brightness/colour match. Range 0.25..2.5 (was 0.7..1.4): the 1000-trial stress test showed glowing,
-        # too-bright eyes in dark rooms because the old limit could not darken the picture enough.
-        gain_c = np.clip(np.median(roi[sel], axis=0) / np.maximum(np.median(T[sel], axis=0), 1.0), 0.25, 2.5)
+        # Brightness AND contrast match (T*a + b per colour channel, from the 10th/90th percentiles inside the
+        # eye opening). Brightness alone (T*gain) could not copy a haze: with glare on glasses or a bright,
+        # washed-out camera the live eye is lighter with less contrast, and a gain-only picture looked like a
+        # dark sticker on top (the 1000-trial test on Faisal's clips). Percentiles don't care WHERE the iris
+        # is, so the live iris position never leaks in. Gain range 0.25..2.5 keeps the dark-room fix.
+        lp = np.percentile(roi[sel], [10, 90], axis=0)
+        tp = np.percentile(T[sel], [10, 90], axis=0)
+        a = np.clip((lp[1] - lp[0]) / np.maximum(tp[1] - tp[0], 8.0), 0.25, 2.5)
+        a = np.clip(a, 0.85 * a.mean(), 1.15 * a.mean())          # no colour tint at the eye corners
+        b = np.clip(0.5 * (lp[0] + lp[1]) - a * 0.5 * (tp[0] + tp[1]), -80.0, 140.0)
+        ab = np.concatenate([a, b])
         prev = self.gc[k]
-        gain_c = gain_c if prev is None else prev + 0.25 * (gain_c - prev)   # smoothed: no colour flicker
-        self.gc[k] = gain_c
-        T = np.clip(T * gain_c, 0, 255)                            # match this frame's lighting
+        ab = ab if prev is None or len(prev) != 6 else prev + 0.25 * (ab - prev)   # smoothed: no flicker
+        self.gc[k] = ab
+        T = np.clip(T * ab[:3].astype(np.float32) + ab[3:].astype(np.float32), 0, 255).astype(np.float32)
         # Sharpness match: a blurry/cheap camera makes the stored (sharp) picture look pasted on, so blur the
         # picture until it is about as sharp as the live eye (Laplacian energy inside the eye opening).
         live_sharp = float(np.abs(cv2.Laplacian(roi.mean(axis=2), cv2.CV_32F))[sel].mean())

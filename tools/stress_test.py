@@ -118,7 +118,7 @@ for trial in range(TRIALS):
     f.target, f.yaw_ref = base.target, base.yaw_ref
     f.load_template(TMP)
     f.nf = 30                                   # skip the warm-up (as if the app had been running)
-    crash, ms, used, d_in, d_out, mism = 0, [], [], [], [], []
+    crash, ms, used, d_in, d_out, mism, cont = 0, [], [], [], [], [], []
     prev_in = prev_out = None
     box = None
     sample = None
@@ -151,18 +151,20 @@ for trial in range(TRIALS):
         used.append(g > 0.5)
         if g > 0.5:
             mism.append(float(np.abs(co.mean(axis=(0, 1)) - ci.mean(axis=(0, 1))).mean()))
+            cont.append(abs(float(co.std()) - float(ci.std())))
             if sample is None or j == FRAMES // 2:
                 sample = (fr[max(0, y0 - 10):y1 + 10, max(0, x0 - 30):x1 + 30].copy(),
                           out[max(0, y0 - 10):y1 + 10, max(0, x0 - 30):x1 + 30].copy())
     extra = (np.percentile(d_out, 99) - np.percentile(d_in, 99)) if d_out else 0.0
     row = dict(trial=trial, clip=clip, crash=crash, ms=float(np.median(ms)), use=100 * float(np.mean(used)) if used else 0.0,
                flicker=float(extra), mismatch=float(np.mean(mism)) if mism else 0.0,
+               contrast=float(np.mean(cont)) if cont else 0.0,
                gain=round(cond["gain"], 2), drift=round(cond["drift"], 2), blur=round(cond["blur"], 1),
                noise=round(cond["noise"], 1), scale=cond["scale"], jpeg=cond["jpeg"], glare=cond["glare"],
                shift="%d/%d" % cond["shift"], zoom=round(cond["zoom"], 2))
     rows.append(row)
     if sample is not None:
-        worst.append((row["flicker"] + row["mismatch"], row, sample))
+        worst.append((row["flicker"] + row["mismatch"] + row["contrast"], row, sample))
     if (trial + 1) % 50 == 0:
         print("%d/%d trials, %.0f s" % (trial + 1, TRIALS, time.time() - t0), flush=True)
 
@@ -170,19 +172,19 @@ with open(os.path.join(out_dir, "stress_results.csv"), "w", newline="") as fh:
     w = csv.DictWriter(fh, fieldnames=list(rows[0].keys()))
     w.writeheader(); w.writerows(rows)
 
-R = {k: np.array([r[k] for r in rows], float) for k in ("crash", "ms", "use", "flicker", "mismatch")}
+R = {k: np.array([r[k] for r in rows], float) for k in ("crash", "ms", "use", "flicker", "mismatch", "contrast")}
 print("\n=== %d trials x %d frames ===" % (len(rows), FRAMES))
 print("crashes: %d trials" % int((R["crash"] > 0).sum()))
-for k in ("ms", "use", "flicker", "mismatch"):
+for k in ("ms", "use", "flicker", "mismatch", "contrast"):
     print("%-9s median %6.2f | p90 %6.2f | p99 %6.2f | max %6.2f" % (k, np.median(R[k]), *np.percentile(R[k], [90, 99, 100])))
 
 
 def by(name, test):
     sel = [r for r in rows if test(r)]
     if sel:
-        print("  %-22s n=%4d  use %5.1f%%  flicker %5.2f  mismatch %5.2f" % (
+        print("  %-22s n=%4d  use %5.1f%%  flicker %5.2f  mismatch %5.2f  contrast %5.2f" % (
             name, len(sel), np.mean([r["use"] for r in sel]), np.mean([r["flicker"] for r in sel]),
-            np.mean([r["mismatch"] for r in sel])))
+            np.mean([r["mismatch"] for r in sel]), np.mean([r["contrast"] for r in sel])))
 
 
 print("by condition:")
@@ -196,6 +198,7 @@ by("480p", lambda r: r["scale"] == 0.666)
 by("360p", lambda r: r["scale"] == 0.5)
 by("heavy compression", lambda r: r["jpeg"] < 90)
 by("glare spot", lambda r: r["glare"])
+by("bright + blur", lambda r: r["gain"] > 1.15 and r["blur"] > 1.8)
 by("face moved/zoomed", lambda r: r["shift"] != "0/0" or r["zoom"] != 1.0)
 
 worst.sort(key=lambda x: -x[0])
@@ -203,7 +206,7 @@ tiles = []
 for score, row, (ci, co) in worst[:12]:
     ci = cv2.resize(ci, (320, 140)); co = cv2.resize(co, (320, 140))
     t = np.vstack([ci, co])
-    cv2.putText(t, "#%d f%.1f m%.1f" % (row["trial"], row["flicker"], row["mismatch"]), (4, 14),
+    cv2.putText(t, "#%d f%.1f m%.1f c%.1f" % (row["trial"], row["flicker"], row["mismatch"], row["contrast"]), (4, 14),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.45, (0, 255, 255), 1)
     tiles.append(t)
 if tiles:
