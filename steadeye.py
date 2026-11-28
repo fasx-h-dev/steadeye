@@ -136,6 +136,7 @@ class CaptureDialog:
 
     def __init__(self, root, p, notes, on_close):
         self.root, self.p, self.notes, self.on_close = root, p, notes, on_close
+        self.kept = False
         self.tp = app_info.EYE_PICTURE
         self.bak = self.tp + ".bak"
         self.had_prev = os.path.exists(self.tp)
@@ -179,6 +180,7 @@ class CaptureDialog:
 
     # Pictures at different head angles, always looking at the dot (append=False starts a new set).
     # Quick = 3 (straight, a little left/right). Best = 5 (adds a bigger left/right turn for bigger head moves).
+    STEPS_EASY = [("step0", False)]                    # 1 picture: easiest, fine if the head stays fairly still
     STEPS_QUICK = [("step0", False), ("step1", True), ("step2", True)]
     STEPS_BEST = STEPS_QUICK + [("step3", True), ("step4", True)]
     STEPS = STEPS_QUICK
@@ -220,7 +222,8 @@ class CaptureDialog:
             self.STEPS = steps
             self.countdown(3)
 
-        self._buttons((tr("b_quick"), lambda: go(self.STEPS_QUICK), GREEN),
+        self._buttons((tr("b_easy"), lambda: go(self.STEPS_EASY), GREEN),
+                      (tr("b_quick"), lambda: go(self.STEPS_QUICK), BLUE),
                       (tr("b_best"), lambda: go(self.STEPS_BEST), BLUE), (tr("b_cancel"), self.cancel, GREY))
 
     def _show_dot(self):
@@ -319,6 +322,7 @@ class CaptureDialog:
             os.remove(self.bak)
         except Exception:
             pass
+        self.kept = True
         self._close()
 
     def cancel(self):
@@ -470,7 +474,14 @@ def main():
         if dlg["w"] is None:
             p.enabled = False
             paint()
-            dlg["w"] = CaptureDialog(root, p, notes, on_close=lambda: dlg.update(w=None))
+            def closed():
+                kept = dlg["w"] is not None and dlg["w"].kept
+                dlg.update(w=None)
+                if kept and not cfg["seen_camera_help"]:      # first eye picture: show how to pick the camera
+                    cfg["seen_camera_help"] = True
+                    settings.save(cfg)
+                    root.after(300, show_camera_help)
+            dlg["w"] = CaptureDialog(root, p, notes, on_close=closed)
 
     eye_btn = flat_button(root, "", open_capture, BLUE, size=11)
     eye_btn.pack(pady=(10, 4))
@@ -523,6 +534,19 @@ def main():
         tk.Label(a, text=body, font=(FONT, 10), fg=FG, bg=CARD, justify="right" if rtl() else "left").pack(padx=20, pady=(16, 8))
         flat_button(a, tr("b_ok"), a.destroy, BLUE, size=10).pack(pady=(0, 16))
 
+    def show_camera_help():
+        a = tk.Toplevel(root)
+        a.title(tr("help_title"))
+        a.configure(bg=CARD)
+        a.attributes("-topmost", True)
+        tk.Label(a, text=tr("help_title"), font=(FONT, 13, "bold"), fg=FG, bg=CARD).pack(padx=20, pady=(16, 6))
+        tk.Label(a, text=tr("help_body"), font=(FONT, 10), fg=FG, bg=CARD,
+                 justify="right" if rtl() else "left").pack(padx=20, pady=(0, 8))
+        flat_button(a, tr("b_ok"), a.destroy, BLUE, size=10).pack(pady=(0, 16))
+
+    ui["help"] = tk.Button(links, relief="flat", bd=0, fg=MUTED, bg=BG, activebackground=BG, activeforeground=FG,
+                           cursor="hand2", font=(FONT, 9), command=show_camera_help)
+    ui["help"].pack(side="left", padx=8)
     ui["adv"] = tk.Button(links, relief="flat", bd=0, fg=MUTED, bg=BG, activebackground=BG, activeforeground=FG,
                           cursor="hand2", font=(FONT, 9), command=toggle_adv)
     ui["adv"].pack(side="left", padx=8)
@@ -549,6 +573,7 @@ def main():
         ui["data_folder"].config(text=tr("data_folder"))
         ui["adv"].config(text=tr("advanced") + (" ▾" if adv.winfo_ismapped() else " ▸"))
         ui["about"].config(text=tr("about"))
+        ui["help"].config(text=tr("help_link"))
         anchor = "e" if rtl() else "w"
         info.config(anchor=anchor)
         paint()
@@ -615,6 +640,10 @@ def main():
             hint.config(text=tr("hint_running"), fg="#7ddc8f")
         if have and p.light_hint:                      # lighting / distance advice wins over the normal hint
             hint.config(text=tr("light_" + p.light_hint), fg=AMBER)
+        retake = have and p.light_hint in ("changed", "closer", "further")
+        want_bg = AMBER if retake else BLUE             # the retake button lights up when a retake would help
+        if eye_btn.cget("bg") != want_bg:
+            eye_btn.config(bg=want_bg, activebackground=want_bg, fg="black" if retake else "white")
         if rec.writer is not None:
             hint.config(text=tr("recording") % rec.left(), fg=RED)
         elif time.time() < rec_msg["until"]:
@@ -648,6 +677,8 @@ def main():
         root.after(800, open_capture)
     if "--about" in sys.argv:                        # test hook
         root.after(800, show_about)
+    if "--camera-help" in sys.argv:                  # test hook
+        root.after(800, show_camera_help)
     tick()
     root.mainloop()
 

@@ -65,8 +65,11 @@ and ~10 % CPU on an Intel Core 7 350 laptop with 16 GB RAM. Slower laptops are n
 
 ## Install
 
-Download **Steadeye-Setup.exe** from the Releases page and run it (it asks for admin once, to set up
-Steadeye Camera). Windows may warn that the app is from an unknown publisher: the app isn't code-signed yet.
+1. Download **Steadeye-Setup.exe** from the [Releases](https://github.com/fasx-h-dev/steadeye/releases) page and run it.
+2. If Windows shows **"Windows protected your PC"**, click **More info → Run anyway**. This appears because
+   Steadeye isn't code-signed yet (signing costs money; it's planned). The full source code is right here
+   for anyone to check.
+3. Click **Yes** when Windows asks for admin. That's needed once, to set up Steadeye Camera.
 
 ### Run from source (developers, Python 3.11)
 
@@ -81,8 +84,10 @@ Then double-click **`run_steadeye.bat`**.
 
 ## Use
 
-1. In Steadeye click **Take eye picture**, press **Start**, and follow the 3 short steps (look at the red dot on each high beep). Press **Keep**.
+1. In Steadeye click **Take eye picture**, choose **Easy (1 picture)**, and look at the red dot on the high beep. Press **Keep**.
+   (Move your head a lot in calls? Choose **Better (3)** or **Best (5)** instead.)
 2. In your video app (Teams, Zoom, Google Meet, Discord...), choose the camera **Steadeye Camera**.
+   Steadeye shows you where that setting is in each app (**Use in Teams/Zoom**).
 3. Press the big button (or `Ctrl+Alt+G`) to turn it on.
 
 | Hotkey | Action |

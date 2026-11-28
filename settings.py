@@ -12,7 +12,7 @@ import os
 import app_info
 
 PATH = app_info.data_path("settings.json")
-DEFAULTS = {"strength": 100, "language": "en", "compare": False}
+DEFAULTS = {"strength": 100, "language": "en", "compare": False, "seen_camera_help": False}
 
 
 def load():
