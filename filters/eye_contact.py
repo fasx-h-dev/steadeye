@@ -364,7 +364,9 @@ class EyeContactFilter(BaseFilter):
             # normally ~13% wider than in the capture clip, so the old limit switched off for no visible reason.
             lid = smoothstep(0.78, 0.88, ratio) * (1.0 - smoothstep(1.25, 1.38, ratio))
             p1, p2 = self.prev_ratio[i]                           # lid starting to close: cut at once
-            if (p2 - ratio > 0.09) or (p1 - ratio > 0.06 and ratio < 0.85):
+            # A lid that is still wide open (ratio >= 0.95) is not a blink starting: talking and head bobs made
+            # small dips that cut the eye picture for nothing (talk clip: 4 cuts, only 1 real blink).
+            if (p2 - ratio > 0.09 and ratio < 0.95) or (p1 - ratio > 0.06 and ratio < 0.85):
                 self.lock[i] = 5
             self.prev_ratio[i] = (ratio, p1)
             if self.lock[i] > 0:
