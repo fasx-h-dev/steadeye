@@ -321,6 +321,8 @@ class EyeContactFilter(BaseFilter):
         b = np.clip(0.5 * (lp[0] + lp[1]) - a * 0.5 * (tp[0] + tp[1]), -80.0, 140.0)
         ab = np.concatenate([a, b])
         prev = self.gc[k]
+        if getattr(self, "blinking", False) and prev is not None and len(prev) == 6:
+            ab = prev                                              # a closing lid is mostly skin: keep the colours
         ab = ab if prev is None or len(prev) != 6 else prev + 0.25 * (ab - prev)   # smoothed: no flicker
         self.gc[k] = ab
         T = np.clip(T * ab[:3].astype(np.float32) + ab[3:].astype(np.float32), 0, 255).astype(np.float32)
@@ -367,32 +369,41 @@ class EyeContactFilter(BaseFilter):
             # A lid that is still wide open (ratio >= 0.95) is not a blink starting: talking and head bobs made
             # small dips that cut the eye picture for nothing (talk clip: 4 cuts, only 1 real blink).
             if (p2 - ratio > 0.09 and ratio < 0.95) or (p1 - ratio > 0.06 and ratio < 0.85):
-                self.lock[i] = 5
+                self.lock[i] = 5                                  # a blink is starting
             self.prev_ratio[i] = (ratio, p1)
             if self.lock[i] > 0:
                 self.lock[i] -= 1
-                lid = 0.0
+            self.low[i] = self.low[i] + 1 if lid < 0.5 else 0     # how long this eye has been (nearly) closed
             errs.append(err); ens.append(float(np.linalg.norm(err))); lids.append(lid); ratios.append(ratio)
 
-        en_j = max(ens)                                           # the eye that looks furthest away decides
-        far = getattr(self, "far", False)
-        far = en_j > 0.42 if not far else en_j > 0.32             # hysteresis: no flicker at the edge
-        self.far = far
+        # BLINKS KEEP THE PICTURE. Before, a blink switched to the real eyes and then glided back to the centre,
+        # so after every blink the eyes visibly moved (Faisal: "it makes it worse"). The picture is drawn only
+        # inside the real eyelid opening, so the real lid simply closes over the centred eye, like a real blink.
+        # Only a closure longer than BLINK_MAX frames (a squint, ~1/4 s) still fades to the real eyes.
+        BLINK_MAX = 8
+        blinking = max(self.lock) > 0 or 0 < max(self.low) <= BLINK_MAX
+        self.blinking = blinking
         self.nf += 1
-        want = (0.0 if far else 1.0) * min(lids) * self.move_ok * pose_fade * smoothstep(15, 30, self.nf)
         g = self.tg[0]
-        if max(self.lock) > 0:
-            g = 0.0                                               # blink in either eye: both eyes real immediately
-        g += (0.3 if want > g else 0.6) * (want - g)              # glide in ~6 frames, out ~3
-        g = 0.0 if g < 0.02 else g
+        if not blinking:                                          # during a blink: hold everything as it was
+            en_j = max(ens)                                       # the eye that looks furthest away decides
+            far = getattr(self, "far", False)
+            far = en_j > 0.42 if not far else en_j > 0.32         # hysteresis: no flicker at the edge
+            self.far = far
+            want = (0.0 if far else 1.0) * min(lids) * self.move_ok * pose_fade * smoothstep(15, 30, self.nf)
+            g += (0.3 if want > g else 0.6) * (want - g)          # glide in ~6 frames, out ~3
+            g = 0.0 if g < 0.02 else g
+        far = self.far
         self.tg = [g, g]
 
         follow = (1.0 - self.intensity) * 0.6
+        # Natural micro-drift only below 100 %: at 100 % the eyes stay exactly centred ("100 is 100").
+        wamp = float(np.clip((1.0 - self.intensity) * 5.0, 0.0, 1.0))
         for i, e in enumerate(eyes):
             self.walk[i] = 0.92 * self.walk[i] + np.random.normal(0, 0.0025, 2)   # slow natural drift
             if np.random.rand() < 0.03:
                 self.walk[i] += np.random.normal(0, 0.006, 2)                    # occasional micro-jump
-            drift = np.clip(-errs[i] * follow, -0.08, 0.08) + np.clip(self.walk[i], -0.012, 0.012)
+            drift = np.clip(-errs[i] * follow, -0.08, 0.08) + wamp * np.clip(self.walk[i], -0.012, 0.012)
             drift = drift + (1.0 - g) * np.clip(-errs[i], -0.7, 0.7)            # aligned with the real iris while switching
             if g > 0:
                 self._render_template(out, e, i, g, drift, tmpl=cur_tmpl[i])
@@ -412,6 +423,8 @@ class EyeContactFilter(BaseFilter):
         self.motion = 0.0
         self.move_ok = 1.0
         self.lock = [0, 0]
+        self.low = [0, 0]
+        self.blinking = False
         self.walk = [np.zeros(2), np.zeros(2)]
         self.open_ear = [None, None]
         self.oe = OneEuro()
@@ -515,8 +528,9 @@ class EyeContactFilter(BaseFilter):
         p, cc = pts - off, c - off
         m0 = np.zeros((h, w), np.uint8)
         cv2.fillPoly(m0, [np.round(p * 16).astype(np.int32)], 255, lineType=cv2.LINE_AA, shift=4)
-        if self.P["erode"] > 0:
-            m0 = cv2.erode(m0, np.ones((3, 3), np.uint8), iterations=int(self.P["erode"]))
+        er = int(self.P["erode"]) + (1 if getattr(self, "blinking", False) else 0)   # blink: stay off the moving lid
+        if er > 0:
+            m0 = cv2.erode(m0, np.ones((3, 3), np.uint8), iterations=er)
         M = cv2.GaussianBlur(m0.astype(np.float32) / 255.0, (0, 0), self.P["feather"])
         return x0, y0, x1, y1, roi, h, w, cc, M
 
