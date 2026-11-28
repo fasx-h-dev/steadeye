@@ -185,7 +185,8 @@ class CaptureDialog:
     STEPS_BEST = STEPS_QUICK + [("step3", True), ("step4", True)]
     STEPS = STEPS_QUICK
     # per left/right pair: (min turn, max turn) in eye-shape units
-    PAIR_LIMITS = {2: (0.03, 0.22), 4: (0.08, 0.36)}
+    # Looser than before (was 0.03-0.22 / 0.08-0.36, uneven > 2.2): users kept getting "redo the side pictures".
+    PAIR_LIMITS = {2: (0.02, 0.30), 4: (0.05, 0.45)}
 
     def _check_turns(self, last):
         """Each left/right pair must be turned about equally, in opposite directions, within limits.
@@ -203,11 +204,11 @@ class CaptureDialog:
             return tr("turn_small")
         if big > hi:
             return tr("turn_big")
-        if big / small > 2.2:
+        if big / small > 3.5:
             return tr("turn_uneven")
         if last == 4:                                      # bigger turns must really be bigger
             pl, pr = self.shapes[1] - s0, self.shapes[2] - s0
-            if abs(dl) < abs(pl) * 1.3 or abs(dr) < abs(pr) * 1.3:
+            if abs(dl) < abs(pl) * 1.15 or abs(dr) < abs(pr) * 1.15:
                 return tr("turn_more")
         return None
 
@@ -287,7 +288,8 @@ class CaptureDialog:
                 self.big.config(text=tr("redo_title"))
                 self.small.config(text=problem)
                 self.step = keep
-                self._buttons((tr("b_redo"), lambda: self.countdown(3), BLUE), (tr("b_cancel"), self.cancel, GREY))
+                self._buttons((tr("b_redo"), lambda: self.countdown(3), BLUE),
+                              (tr("b_skip_sides"), self.finish, GREEN), (tr("b_cancel"), self.cancel, GREY))
                 return
         self.step += 1
         if self.step < len(self.STEPS):                     # next head angle
@@ -295,6 +297,11 @@ class CaptureDialog:
             self.small.config(text=tr(self.STEPS[self.step][0]))
             self.w.after(1500, self.countdown, 3)
             return
+        self.finish()
+
+    def finish(self):
+        """Show the pictures taken so far and ask Keep / Retake (also used by 'Skip sides')."""
+        self._hide_dot()
         bank = self.p.filter.bank
         rows = []
         for b in bank:                                      # one row per head angle: left eye | right eye
@@ -461,10 +468,37 @@ def main():
     cmp_lbl = tk.Label(card, font=(FONT, 8), fg=MUTED, bg=CARD)
     cmp_lbl.pack(pady=(0, 2))
 
-    def toggle_compare():
-        cfg["compare"] = not cfg["compare"]
+    cmpw = {"w": None, "img": None}
+
+    def close_compare():
+        if cmpw["w"] is not None:
+            cmpw["w"].destroy()
+            cmpw["w"] = None
+        cfg["compare"] = False
         settings.save(cfg)
         relabel()
+
+    def open_compare():
+        """Separate, big window: real camera | what others see (480x270 each)."""
+        if cmpw["w"] is not None:
+            return
+        w = tk.Toplevel(root)
+        w.title("Steadeye - " + tr("compare"))
+        w.configure(bg=BG)
+        w.protocol("WM_DELETE_WINDOW", close_compare)
+        row = tk.Frame(w, bg=BG)
+        row.pack(fill="x", padx=10, pady=(8, 2))
+        for key in ("cmp_real", "cmp_others"):
+            tk.Label(row, text=tr(key), font=(FONT, 12, "bold"), fg=FG, bg=BG, width=40).pack(side="left", expand=True)
+        cmpw["img"] = tk.Label(w, bg="black")
+        cmpw["img"].pack(padx=10, pady=(2, 10))
+        cmpw["w"] = w
+        cfg["compare"] = True
+        settings.save(cfg)
+        relabel()
+
+    def toggle_compare():
+        close_compare() if cmpw["w"] is not None else open_compare()
 
     ui["compare"] = tk.Button(card, relief="flat", bd=0, fg=FG, bg=CARD, activebackground=CARD, activeforeground=FG,
                               cursor="hand2", font=(FONT, 9, "bold"), command=toggle_compare)
@@ -560,12 +594,9 @@ def main():
     def relabel():
         """(Re)write every language-dependent text."""
         ui["lang"].config(text=tr("language"))
+        layout["have"] = None                       # re-draw the picture button in the new language
         ui["compare"].config(text=tr("compare_off") if cfg["compare"] else tr("compare"))
-        if cfg["compare"]:
-            cmp_lbl.config(text=tr("compare_hint"))
-            cmp_lbl.pack(pady=(0, 2), before=ui["compare"])
-        else:
-            cmp_lbl.pack_forget()
+        cmp_lbl.pack_forget()
         ui["hotkeys"].config(text=tr("hotkeys"), justify="right" if rtl() else "center")
         ui["strength"].config(label=tr("strength"))
         ui["notes_keys"].config(text=tr("notes_keys"))
@@ -605,6 +636,7 @@ def main():
         root.geometry("+%d+20" % max(0, root.winfo_screenwidth() - w - 2 * max(frame, 8) - 24))
 
     last_msg = {}
+    layout = {"have": None}
     rec_msg = {"until": 0.0}
 
     def tick():
@@ -614,11 +646,12 @@ def main():
              "notes": notes.toggle}[ev]()
         f, raw = p.preview, p.raw
         if f is not None:
-            if cfg["compare"] and raw is not None:
-                view = np.hstack([cv2.resize(raw, (150, 84)), np.full((84, 4, 3), 31, np.uint8), cv2.resize(f, (150, 84))])
-                view = cv2.resize(view, (304, 84 * 304 // 304))
-            else:
-                view = cv2.resize(f, (304, 171))
+            view = cv2.resize(f, (304, 171))
+            if cmpw["w"] is not None and raw is not None:
+                big = np.hstack([cv2.resize(raw, (480, 270)), np.full((270, 8, 3), 31, np.uint8), cv2.resize(f, (480, 270))])
+                bph = ImageTk.PhotoImage(Image.fromarray(cv2.cvtColor(big, cv2.COLOR_BGR2RGB)))
+                cmpw["img"].configure(image=bph)
+                cmpw["img"].image = bph
             ph = ImageTk.PhotoImage(Image.fromarray(cv2.cvtColor(view, cv2.COLOR_BGR2RGB)))
             prev.configure(image=ph)
             prev.image = ph
@@ -630,18 +663,25 @@ def main():
                 last_msg[key] = msg
                 print("[%s] %s: %s" % (time.strftime("%H:%M:%S"), key, msg))
         have = p.filter.tmpl[0] is not None
+        if layout["have"] != have:                     # step 1 (no picture yet): the picture button comes first
+            layout["have"] = have
+            eye_btn.pack_forget()
+            if have:
+                eye_btn.config(font=(FONT, 11, "bold"), text=tr("retake_pic"))
+                eye_btn.pack(pady=(10, 4), before=ui["hotkeys"])
+            else:
+                eye_btn.config(font=(FONT, 15, "bold"), text=tr("take_pic_1"), bg=GREEN, activebackground=GREEN)
+                eye_btn.pack(pady=(2, 10), before=btn)
         if not have:
             hint.config(text=tr("hint_first"), fg=AMBER)
-            eye_btn.config(text=tr("take_pic"))
         elif not p.enabled:
             hint.config(text=tr("hint_ready"), fg="#7ddc8f")
-            eye_btn.config(text=tr("retake_pic"))
         else:
             hint.config(text=tr("hint_running"), fg="#7ddc8f")
         if have and p.light_hint:                      # lighting / distance advice wins over the normal hint
             hint.config(text=tr("light_" + p.light_hint), fg=AMBER)
         retake = have and p.light_hint in ("changed", "closer", "further")
-        want_bg = AMBER if retake else BLUE             # the retake button lights up when a retake would help
+        want_bg = AMBER if retake else (BLUE if have else GREEN)            # the retake button lights up when a retake would help
         if eye_btn.cget("bg") != want_bg:
             eye_btn.config(bg=want_bg, activebackground=want_bg, fg="black" if retake else "white")
         if rec.writer is not None:
@@ -671,6 +711,8 @@ def main():
 
     root.protocol("WM_DELETE_WINDOW", quit_)
     relabel()
+    if cfg["compare"]:
+        open_compare()
     place_right()
     root.after(400, place_right)
     if "--open-capture" in sys.argv:                 # test hook
