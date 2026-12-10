@@ -112,9 +112,8 @@ is provided without any warranty (see `LICENSE`).
 
 ## How it was built
 
-Steadeye was created and directed by Faisal Alfatehi, who chose what to build, made the product
-decisions and tested it on his own face. The engineering and code were written with Claude (an AI by
-Anthropic), as the commit history shows.
+Steadeye was designed, tested and shipped by Faisal Alfatehi, who chose what to build, made the product
+decisions and tested it on his own face. The code was written with AI.
 
 ## License
 
