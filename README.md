@@ -9,7 +9,8 @@
 # Steadeye
 
 Steadeye keeps your eyes looking at the other person on video calls, even while you read your screen.
-It works in Teams, Zoom, Google Meet, Discord and any app that lets you pick a camera.
+It shows up as a normal camera, for Teams, Zoom, Google Meet, Discord and any app that lets you pick one
+(tested in a call so far: Teams).
 
 - **Free and open source** (GPL)
 - **Runs only on your computer.** No cloud, no account, nothing is uploaded.
@@ -31,8 +32,8 @@ Measured on recorded test clips of a real user (with glasses), on an Intel Core 
 
 | | Without Steadeye | With Steadeye |
 |---|---|---|
-| Eyes off-centre while reading the screen | 1.73 px | **0.58 px** |
-| Share of reading time the eyes are held centred | | **89 %** |
+| Eyes off-centre while reading the screen | 1.73 px | **0.53 px** |
+| Share of reading time the eyes are held centred | | **94 %** |
 | Speed | | **~30 fps, ~12-18 ms per frame, ~10 % CPU** |
 
 Stress test: 1,000 randomized runs on those clips with bad conditions added (dark and bright rooms,
@@ -100,7 +101,8 @@ Steadeye has no internet features at all.
 - Windows only. No Mac version yet.
 - Large head turns and looking far away switch back to your real eyes (on purpose).
 - Strong glare on glasses and very dark rooms still look less natural.
-- Steadeye Camera is new: tested locally; a full Teams/Zoom call test with another person is still to do.
+- Steadeye Camera is new: tested in a Teams call (with a phone joined as a guest); Zoom and Google Meet
+  calls are not tested yet.
 
 ## Intended use and responsibility
 
