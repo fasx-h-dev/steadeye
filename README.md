@@ -19,6 +19,8 @@ It shows up as a normal camera, for Teams, Zoom, Google Meet, Discord and any ap
 NVIDIA Broadcast, Apple FaceTime and Windows Studio Effects have eye-contact features, but only on
 specific hardware. Steadeye runs on the normal processor.
 
+<p align="center"><a href="https://github.com/fasx-h-dev/steadeye/releases/latest"><b>⬇ Download for Windows (free)</b></a> · <a href="README.ar.md">العربية</a></p>
+
 > _Demo video coming soon: OFF vs ON, side by side._
 
 ## Who it's for
